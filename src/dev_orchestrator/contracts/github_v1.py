@@ -89,6 +89,8 @@ class PullRequestObservation(Contract):
     state: PullRequestState
     merge_status: MergeStatus
     head_sha: CommitSha | None = None
+    base_sha: CommitSha | None = None
+    base_ref: Identifier | None = None
     merge_commit: CommitSha | None = None
     required_checks: tuple[Identifier, ...] = ()
 
@@ -99,6 +101,19 @@ class Check(Contract):
     head_sha: CommitSha | None = None
     required: bool | None = None
     url: str | None = None
+    app_id: PositiveId | None = None
+    run_id: PositiveId | None = None
+    attempt: PositiveId | None = None
+    workflow_id: PositiveId | None = None
+    event: str | None = None
+    pull_requests: tuple[PositiveId, ...] = ()
+
+
+class CheckSelection(Contract):
+    """Operator-selected Actions workflow and trigger for a required check name."""
+
+    workflow_id: PositiveId
+    event: Identifier
 
 
 class ExecutionIdentity(Contract):
@@ -113,6 +128,9 @@ class WorkflowRunObservation(Contract):
     workflow_id: PositiveId
     status: CheckStatus
     url: str | None = None
+    event: str | None = None
+    branch: str | None = None
+    pull_requests: tuple[PositiveId, ...] = ()
 
 
 class WorkflowJobObservation(Contract):
@@ -121,6 +139,7 @@ class WorkflowJobObservation(Contract):
     name: Identifier
     status: CheckStatus
     url: str | None = None
+    detail: str | None = None
 
 
 class GitHubObservation(Versioned):
@@ -155,7 +174,10 @@ class GitHubObservation(Versioned):
                 if self.pull_request.head_sha != dep.head_sha:
                     raise ValueError("PR head does not match pinned dependency")
             if isinstance(dep, PostMergeValidation) and dep.merge_commit and self.pull_request:
-                if self.pull_request.merge_commit != dep.merge_commit:
+                if (
+                    self.pull_request.merge_commit
+                    and self.pull_request.merge_commit != dep.merge_commit
+                ):
                     raise ValueError("merge commit does not match pinned dependency")
         else:
             if self.pull_request is not None:

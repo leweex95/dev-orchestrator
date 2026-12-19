@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "CheckSelection": {
+      "additionalProperties": false,
+      "description": "Operator-selected Actions workflow and trigger for a required check name.",
+      "properties": {
+        "event": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Event",
+          "type": "string"
+        },
+        "workflow_id": {
+          "exclusiveMinimum": 0,
+          "title": "Workflow Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workflow_id",
+        "event"
+      ],
+      "title": "CheckSelection",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "backoff_seconds": {
+      "default": 2,
+      "exclusiveMinimum": 0,
+      "title": "Backoff Seconds",
+      "type": "number"
+    },
+    "check_creation_grace_seconds": {
+      "default": 120,
+      "minimum": 0,
+      "title": "Check Creation Grace Seconds",
+      "type": "number"
+    },
+    "check_selections": {
+      "patternProperties": {
+        "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CheckSelection"
+          },
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "type": "object"
+        }
+      },
+      "title": "Check Selections",
+      "type": "object"
+    },
+    "max_backoff_seconds": {
+      "default": 60,
+      "exclusiveMinimum": 0,
+      "title": "Max Backoff Seconds",
+      "type": "number"
+    },
+    "max_pages": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Max Pages",
+      "type": "integer"
+    },
+    "polling_seconds": {
+      "default": 30,
+      "exclusiveMinimum": 0,
+      "title": "Polling Seconds",
+      "type": "number"
+    },
+    "request_timeout_seconds": {
+      "default": 30,
+      "exclusiveMinimum": 0,
+      "title": "Request Timeout Seconds",
+      "type": "number"
+    },
+    "required_pr_checks": {
+      "patternProperties": {
+        "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Required Pr Checks",
+      "type": "object"
+    },
+    "retries": {
+      "default": 3,
+      "maximum": 10,
+      "minimum": 0,
+      "title": "Retries",
+      "type": "integer"
+    }
+  },
+  "title": "GitHubMonitorConfig",
+  "type": "object"
+}

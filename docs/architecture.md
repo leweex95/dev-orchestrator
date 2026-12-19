@@ -29,4 +29,4 @@ Persist the pending prompt and submission receipt. Reconcile uncertain delivery 
 
 D4 implements compaction and rollover using the bounded package and checkpoint contracts. D5 supplies the production conversational transport. D6 qualifies unattended multi-project operation. D0 does not implement these production services.
 
-D3 is implemented in [core engine](core-engine.md). The coordinator adapter exposes the shared D0 boundary. D2 verification is injected; the offline example uses a fixture verifier. D4–D6 remain future work.
+D3 is implemented in [core engine](core-engine.md). The coordinator adapter exposes the shared D0 boundary. D2 supplies the injected [GitHub monitor and verifier](github-monitoring.md); the offline example uses a fixture verifier. D4–D6 remain future work.

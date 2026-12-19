@@ -396,6 +396,44 @@
     "Check": {
       "additionalProperties": false,
       "properties": {
+        "app_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Id"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
         "head_sha": {
           "anyOf": [
             {
@@ -415,6 +453,15 @@
           "title": "Name",
           "type": "string"
         },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Pull Requests",
+          "type": "array"
+        },
         "required": {
           "anyOf": [
             {
@@ -426,6 +473,19 @@
           ],
           "default": null,
           "title": "Required"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
         },
         "status": {
           "$ref": "#/$defs/CheckStatus"
@@ -441,6 +501,19 @@
           ],
           "default": null,
           "title": "Url"
+        },
+        "workflow_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
         }
       },
       "required": [
@@ -1074,6 +1147,33 @@
     "PullRequestObservation": {
       "additionalProperties": false,
       "properties": {
+        "base_ref": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Ref"
+        },
+        "base_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Sha"
+        },
         "head_sha": {
           "anyOf": [
             {
@@ -1417,6 +1517,18 @@
     "WorkflowJobObservation": {
       "additionalProperties": false,
       "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
         "execution": {
           "$ref": "#/$defs/ExecutionIdentity"
         },
@@ -1512,8 +1624,41 @@
     "WorkflowRunObservation": {
       "additionalProperties": false,
       "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
         "execution": {
           "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Pull Requests",
+          "type": "array"
         },
         "status": {
           "$ref": "#/$defs/CheckStatus"

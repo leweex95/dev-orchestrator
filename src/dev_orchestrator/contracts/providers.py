@@ -36,5 +36,7 @@ class ConversationProvider(Protocol):
 
 class GitHubProvider(Protocol):
     async def observe(self, dependency: GitHubDependency) -> GitHubObservation:
-        """Observe one dependency independently of conversation I/O."""
+        """Observe independently. Raise ProviderError for transport or API failures,
+        including retry-after restrictions, so the coordinator can persist recovery.
+        """
         ...
