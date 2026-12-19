@@ -18,6 +18,7 @@ from pydantic import Field
 from .contracts.base_v1 import Contract, Identifier, Repository, Versioned, utc_now
 from .contracts.github_v1 import (
     Check,
+    CheckSelection,
     CheckStatus,
     ExecutionIdentity,
     GitHubDependency,
@@ -69,6 +70,9 @@ class GitHubMonitorConfig(Contract):
     max_pages: Annotated[int, Field(ge=1, le=100)] = 20
     check_creation_grace_seconds: Annotated[float, Field(ge=0)] = 120
     required_pr_checks: dict[Repository, tuple[Identifier, ...]] = Field(default_factory=dict)
+    check_selections: dict[Repository, dict[Identifier, CheckSelection]] = Field(
+        default_factory=dict
+    )
 
 
 class GitHubHealth(Versioned):
@@ -342,7 +346,7 @@ class ReadOnlyGitHubMonitor:
 
     def __init__(self, api: GitHubREST | None = None) -> None:
         self.api = api or GitHubREST()
-        self.verifier = DeterministicGitHubVerifier()
+        self.verifier = DeterministicGitHubVerifier(self.api.config.check_selections)
         self._first_missing: dict[tuple[str, str, str], float] = {}
 
     async def inspect(self, dependency: GitHubDependency) -> GitHubMonitorResult:
@@ -577,7 +581,8 @@ class ReadOnlyGitHubMonitor:
             name = item["name"]
             app = (item.get("app") or {}).get("id")
             status = normalize_status(item["status"], item.get("conclusion"))
-            run_id = attempt = None
+            run_id = attempt = workflow_id = event = None
+            pull_requests = ()
             if (item.get("app") or {}).get("slug") == "github-actions":
                 try:
                     selector = dependency_from_url(item.get("details_url") or "")
@@ -586,9 +591,26 @@ class ReadOnlyGitHubMonitor:
                         or selector.repository.lower() != repo.lower()
                     ):
                         raise ValueError("unidentified Actions check")
-                    job = await self._job(root, repo, selector)
+                    job = await self._job(root, repo, selector, allow_stale=True)
+                    run = await self._run(root, repo, selector.run_id)
+                    if (
+                        job.execution.repository == run.execution.repository
+                        and job.execution.run_id == run.execution.run_id
+                        and job.execution.head_sha == run.execution.head_sha == sha
+                        and job.execution.attempt < run.execution.attempt
+                        and job.name == name
+                    ):
+                        # The current attempt supersedes this independently identified old job.
+                        continue
                     run_id, attempt = job.execution.run_id, job.execution.attempt
-                    if job.execution.head_sha != sha or job.status != status:
+                    workflow_id, event = run.workflow_id, run.event
+                    pull_requests = run.pull_requests
+                    if (
+                        job.execution != run.execution
+                        or job.execution.head_sha != sha
+                        or job.status != status
+                        or job.name != name
+                    ):
                         status = CheckStatus.UNCERTAIN
                 except (ValueError, KeyError):
                     status = CheckStatus.UNCERTAIN
@@ -605,6 +627,9 @@ class ReadOnlyGitHubMonitor:
                     app_id=app,
                     run_id=run_id,
                     attempt=attempt,
+                    workflow_id=workflow_id,
+                    event=event,
+                    pull_requests=pull_requests,
                     url=item.get("details_url") or item.get("html_url"),
                 )
             )
@@ -647,9 +672,12 @@ class ReadOnlyGitHubMonitor:
             url=data.get("html_url"),
             event=data.get("event"),
             branch=data.get("head_branch"),
+            pull_requests=tuple(sorted({p["number"] for p in data.get("pull_requests", [])})),
         )
 
-    async def _job(self, root: str, repo: str, dep: WorkflowJob) -> WorkflowJobObservation:
+    async def _job(
+        self, root: str, repo: str, dep: WorkflowJob, *, allow_stale: bool = False
+    ) -> WorkflowJobObservation:
         run = await self._run(root, repo, dep.run_id)
         data = await self.api.get(f"{root}/actions/jobs/{dep.job_id}")
         identity = run.execution
@@ -657,7 +685,10 @@ class ReadOnlyGitHubMonitor:
             data["id"] != dep.job_id
             or data["run_id"] != dep.run_id
             or data["head_sha"] != identity.head_sha
-            or data.get("run_attempt") != identity.attempt
+            or not isinstance(data.get("run_attempt"), int)
+            or data["run_attempt"] < 1
+            or data["run_attempt"] > identity.attempt
+            or (not allow_stale and data["run_attempt"] != identity.attempt)
             or (dep.attempt and dep.attempt != identity.attempt)
             or (dep.head_sha and dep.head_sha != identity.head_sha)
         ):
@@ -665,6 +696,8 @@ class ReadOnlyGitHubMonitor:
         latest = await self._run(root, repo, dep.run_id)
         if latest.execution != identity:
             raise ValueError("workflow reran during job observation")
+        if allow_stale:
+            identity = identity.model_copy(update={"attempt": data["run_attempt"]})
         return WorkflowJobObservation(
             execution=identity,
             job_id=dep.job_id,

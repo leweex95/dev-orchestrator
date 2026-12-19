@@ -6,6 +6,11 @@
   "request_timeout_seconds": 30,
   "max_pages": 20,
   "check_creation_grace_seconds": 120,
+  "check_selections": {
+    "owner/repo": {
+      "test": {"workflow_id": 12345, "event": "pull_request"}
+    }
+  },
   "required_pr_checks": {
     "owner/repo": ["test"]
   }

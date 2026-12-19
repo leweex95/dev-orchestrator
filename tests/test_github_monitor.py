@@ -8,6 +8,7 @@ import pytest
 
 from dev_orchestrator.contracts.github_v1 import (
     Check,
+    CheckSelection,
     GitHubObservation,
     GitHubTarget,
     PostMergeValidation,
@@ -292,6 +293,74 @@ def test_actions_check_rejects_stale_attempt(github, monitor):
     assert outcome(monitor) != S.SUCCESS
     github.add_job(attempt=2)
     assert outcome(monitor) == S.SUCCESS
+
+
+def duplicate_actions(github, *, pr_result="success", push_result="success"):
+    """GitHub's push and pull_request runs for 4e8759f, with fixture commit SHA."""
+    github.required = ["checks (3.11)"]
+    github.checks = []
+    for run_id, job_id, event, conclusion in (
+        (50492741441, 155798793100, "push", push_result),
+        (50492746334, 155798807301, "pull_request", pr_result),
+    ):
+        workflow = github.add_run(run_id=run_id, workflow_id=460235756, conclusion=conclusion)
+        workflow.update(event=event, pull_requests=[{"number": 7}])
+        job = github.add_job(job_id=job_id, run_id=run_id, conclusion=conclusion)
+        job["name"] = "checks (3.11)"
+        github.checks.append(
+            github.check(
+                "checks (3.11)",
+                conclusion=conclusion,
+                app={"id": 1, "slug": "github-actions"},
+                details_url=job["html_url"],
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("pr_result", "push_result", "expected"),
+    [
+        ("success", "success", S.SUCCESS),
+        ("failure", "success", S.FAILURE),
+        ("success", "failure", S.SUCCESS),
+    ],
+)
+def test_duplicate_actions_select_pr_run(github, monitor, pr_result, push_result, expected):
+    duplicate_actions(github, pr_result=pr_result, push_result=push_result)
+    assert outcome(monitor) == expected
+    github.checks.reverse()
+    assert outcome(monitor) == expected
+
+
+def test_duplicate_actions_ambiguous_and_configurable(github, monitor):
+    duplicate_actions(github, pr_result="failure")
+    github.runs[50492746334]["pull_requests"] = [{"number": 99}]
+    assert outcome(monitor) == S.UNCERTAIN
+    github.runs[50492746334]["pull_requests"] = [{"number": 7}]
+    github.runs[50492746334]["workflow_id"] = 42
+    assert outcome(monitor) == S.UNCERTAIN
+    config = GitHubMonitorConfig(
+        retries=0,
+        check_creation_grace_seconds=0,
+        check_selections={
+            "OWNER/repo": {"checks (3.11)": CheckSelection(workflow_id=460235756, event="push")}
+        },
+    )
+    configured = ReadOnlyGitHubMonitor(GitHubREST(config, runner=github.runner))
+    assert outcome(configured) == S.SUCCESS
+    github.runs[50492741441]["workflow_id"] = 99
+    assert outcome(configured) == S.MISSING
+
+
+def test_duplicate_actions_same_event_and_stale_attempt(github, monitor):
+    duplicate_actions(github)
+    github.runs[50492741441]["event"] = "pull_request"
+    assert outcome(monitor) == S.UNCERTAIN
+    github.runs[50492741441]["run_attempt"] = 2
+    assert outcome(monitor) == S.SUCCESS
+    # Old success cannot establish success when the current attempt has no job.
+    github.runs[50492746334]["run_attempt"] = 2
+    assert outcome(monitor) == S.MISSING
 
 
 def test_merge_and_post_merge_workflow(github, monitor):
@@ -646,6 +715,61 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
         assert "verified CI failure" in conversation.submissions[1].text
         assert "Review the PR" in conversation.submissions[2].text
         assert "post-merge results" in conversation.submissions[3].text
+
+    run(scenario())
+
+
+def test_duplicate_actions_progress_through_engine(tmp_path, github, monitor):
+    from test_engine import ScriptConversation, planning, report, until
+
+    from dev_orchestrator.agent import AgentServices
+    from dev_orchestrator.contracts.v1 import AgentState, OutcomeActions, ReferencedPullRequest
+    from dev_orchestrator.engine import Engine
+    from dev_orchestrator.engine_models import AuthorizationPolicy, Phase
+    from dev_orchestrator.providers.fakes import ScriptedReply
+    from dev_orchestrator.storage import SQLiteStore
+
+    duplicate_actions(github)
+    conversation = ScriptConversation(
+        [
+            lambda p: ScriptedReply(
+                report=report(
+                    p,
+                    AgentState.WAITING,
+                    pull_requests=(
+                        ReferencedPullRequest(
+                            repository="owner/repo",
+                            number=7,
+                            url="https://github.com/owner/repo/pull/7",
+                            head_sha=SHA,
+                        ),
+                    ),
+                    outcome_actions=OutcomeActions(
+                        success="Review", failure="Fix", cancelled="Assess", timed_out="Assess"
+                    ),
+                )
+            ),
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+        ]
+    )
+    services = AgentServices()
+    engine = Engine(
+        SQLiteStore(tmp_path / "duplicate.db"),
+        conversation,
+        monitor,
+        monitor.verifier,
+        services,
+        services,
+    )
+    engine.initialize("E", planning(), policy=AuthorizationPolicy(merge=True))
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        state = await engine.tick("E")
+        assert state.next_event == "ci_succeeded"
+        assert {c.event for c in state.results[0].observation.checks} == {"push", "pull_request"}
+        await until(engine, lambda s: len(conversation.submissions) == 2)
+        assert "Review the PR" in conversation.submissions[1].text
 
     run(scenario())
 

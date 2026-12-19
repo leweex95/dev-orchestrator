@@ -54,7 +54,8 @@ asyncio.run(main())
 ```
 
 `ReadOnlyGitHubMonitor.observe` implements `GitHubProvider`. Inject
-`DeterministicGitHubVerifier` as `GitHubVerifier` in the engine. A dependency
+`monitor.verifier` as `GitHubVerifier` in the engine so operator selections
+are shared with D3. A dependency
 can also be constructed directly with `PullRequestChecks`, `WorkflowRun`,
 `WorkflowJob` or `PostMergeValidation`. Pin `head_sha`, `attempt` or
 `merge_commit` where the intended identity is known. URL parsing accepts
@@ -93,7 +94,20 @@ The configuration model can be loaded from JSON, such as
   checks cannot turn a required failure into success.
 - A required check that has not appeared remains pending during the configured
   creation grace period, then becomes missing. No required checks means missing.
-  Skipped, neutral, duplicate and unidentifiable evidence cannot establish success.
+  Skipped, neutral and unidentifiable evidence cannot establish success.
+- When Actions produces both push and pull-request checks with the same name,
+  the verifier prefers the unique PR-associated `pull_request` check if all
+  candidates have verified run identities, the same workflow and app, and
+  the same commit. A failing PR check remains a failure even if push passes.
+  Other duplicate combinations remain uncertain. Old jobs from a verified
+  superseded attempt are discarded; the current attempt must supply evidence.
+- Operators can select a workflow and trigger per repository and check name
+  using `check_selections`. For example,
+  `{"owner/repo": {"checks (3.11)": {"workflow_id": 460235756, "event": "pull_request"}}}`.
+  The selected PR run must include the target PR in GitHub's associations.
+  Missing selections never fall back to another workflow or trigger. Multiple
+  matching current executions remain uncertain. Explicit push selections use
+  the same commit and attempt checks without requiring PR association.
 - Actions checks are tied to the current run attempt through their job identity.
   Old attempts, changed PR heads and mixed PR snapshots cannot establish success.
   A pinned attempt must still be current. Independent runs and jobs verify the

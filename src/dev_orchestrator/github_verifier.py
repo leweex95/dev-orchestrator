@@ -2,6 +2,8 @@
 
 from .contracts.base_v1 import utc_now
 from .contracts.github_v1 import (
+    Check,
+    CheckSelection,
     CheckStatus,
     GitHubDependency,
     GitHubObservation,
@@ -38,6 +40,43 @@ def combine(statuses: list[CheckStatus]) -> CheckStatus:
 
 
 class DeterministicGitHubVerifier:
+    def __init__(self, selections: dict[str, dict[str, CheckSelection]] | None = None) -> None:
+        self.selections = {repo.casefold(): rules for repo, rules in (selections or {}).items()}
+
+    def _select_check(
+        self, matches: list[Check], sha: str, repository: str, pr_number: int, name: str
+    ) -> CheckStatus:
+        if not matches:
+            return CheckStatus.MISSING
+        if any(c.head_sha != sha for c in matches):
+            return CheckStatus.UNCERTAIN
+        rule = self.selections.get(repository.casefold(), {}).get(name)
+        if rule:
+            # Unknown provenance could conceal another matching execution.
+            if any(not (c.workflow_id and c.event and c.run_id and c.attempt) for c in matches):
+                return CheckStatus.UNCERTAIN
+            matches = [
+                c for c in matches if c.workflow_id == rule.workflow_id and c.event == rule.event
+            ]
+            if not matches:
+                return CheckStatus.MISSING
+        elif len(matches) > 1:
+            # GitHub commonly emits both push and PR checks for the same workflow.
+            # Only prefer the PR run when every candidate has verified provenance.
+            if (
+                any(not (c.workflow_id and c.event and c.run_id and c.attempt) for c in matches)
+                or len({(c.workflow_id, c.app_id) for c in matches}) != 1
+                or {c.event for c in matches} != {"push", "pull_request"}
+            ):
+                return CheckStatus.UNCERTAIN
+            matches = [c for c in matches if c.event == "pull_request"]
+        if len(matches) != 1:
+            return CheckStatus.UNCERTAIN
+        selected = matches[0]
+        if selected.event == "pull_request" and pr_number not in selected.pull_requests:
+            return CheckStatus.UNCERTAIN
+        return selected.status
+
     def verify(
         self, dependency: GitHubDependency, observation: GitHubObservation
     ) -> GitHubVerification:
@@ -94,12 +133,9 @@ class DeterministicGitHubVerifier:
             required.update(c.name for c in observation.checks if c.required is True)
             for name in sorted(required):
                 matches = [c for c in observation.checks if c.name == name]
-                if not matches:
-                    status = CheckStatus.MISSING
-                elif len(matches) != 1 or matches[0].head_sha != sha:
-                    status = CheckStatus.UNCERTAIN
-                else:
-                    status = matches[0].status
+                status = self._select_check(
+                    matches, sha, dependency.target.repository, dependency.target.pull_request, name
+                )
                 statuses.append(status)
                 if status != CheckStatus.SUCCESS:
                     unmet.append(name)

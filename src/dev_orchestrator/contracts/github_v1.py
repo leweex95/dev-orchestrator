@@ -104,6 +104,16 @@ class Check(Contract):
     app_id: PositiveId | None = None
     run_id: PositiveId | None = None
     attempt: PositiveId | None = None
+    workflow_id: PositiveId | None = None
+    event: str | None = None
+    pull_requests: tuple[PositiveId, ...] = ()
+
+
+class CheckSelection(Contract):
+    """Operator-selected Actions workflow and trigger for a required check name."""
+
+    workflow_id: PositiveId
+    event: Identifier
 
 
 class ExecutionIdentity(Contract):
@@ -120,6 +130,7 @@ class WorkflowRunObservation(Contract):
     url: str | None = None
     event: str | None = None
     branch: str | None = None
+    pull_requests: tuple[PositiveId, ...] = ()
 
 
 class WorkflowJobObservation(Contract):

@@ -422,6 +422,18 @@
           "default": null,
           "title": "Attempt"
         },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
         "head_sha": {
           "anyOf": [
             {
@@ -440,6 +452,15 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Pull Requests",
+          "type": "array"
         },
         "required": {
           "anyOf": [
@@ -480,6 +501,19 @@
           ],
           "default": null,
           "title": "Url"
+        },
+        "workflow_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
         }
       },
       "required": [
@@ -1616,6 +1650,15 @@
         },
         "execution": {
           "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Pull Requests",
+          "type": "array"
         },
         "status": {
           "$ref": "#/$defs/CheckStatus"
