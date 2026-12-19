@@ -90,8 +90,10 @@ def test_response_invariants(prompt):
     )
     with pytest.raises(ValidationError):
         AgentResponse(**base, status=ResponseStatus.FAILED)
+    raw = AgentResponse(**base, status=ResponseStatus.COMPLETED, text="Malformed footer")
+    assert raw.report is None and raw.text == "Malformed footer"
     with pytest.raises(ValidationError):
-        AgentResponse(**base, status=ResponseStatus.COMPLETED)
+        AgentResponse(**base, status=ResponseStatus.RUNNING, report=report)
     with pytest.raises(ValidationError):
         AgentResponse(
             **{**base, "request_id": "other"}, status=ResponseStatus.COMPLETED, report=report

@@ -1,0 +1,114 @@
+{
+  "$defs": {
+    "EvidenceRule": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "repositories": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+            "type": "string"
+          },
+          "title": "Repositories",
+          "type": "array"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories"
+      ],
+      "title": "EvidenceRule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "deploy": {
+      "default": false,
+      "title": "Deploy",
+      "type": "boolean"
+    },
+    "destructive": {
+      "default": false,
+      "title": "Destructive",
+      "type": "boolean"
+    },
+    "evidence_rules": {
+      "additionalProperties": {
+        "$ref": "#/$defs/EvidenceRule"
+      },
+      "propertyNames": {
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "title": "Evidence Rules",
+      "type": "object"
+    },
+    "expenditure": {
+      "default": false,
+      "title": "Expenditure",
+      "type": "boolean"
+    },
+    "legacy_criterion_sources": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "propertyNames": {
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "title": "Legacy Criterion Sources",
+      "type": "object"
+    },
+    "merge": {
+      "default": false,
+      "title": "Merge",
+      "type": "boolean"
+    },
+    "post_merge_checks": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Post Merge Checks",
+      "type": "array"
+    },
+    "post_merge_workflows": {
+      "default": [],
+      "items": {
+        "type": "integer"
+      },
+      "title": "Post Merge Workflows",
+      "type": "array"
+    },
+    "scope_changes": {
+      "default": false,
+      "title": "Scope Changes",
+      "type": "boolean"
+    }
+  },
+  "title": "AuthorizationPolicy",
+  "type": "object"
+}

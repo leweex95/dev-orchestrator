@@ -1,0 +1,89 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "corrections": {
+      "default": 2,
+      "maximum": 5,
+      "minimum": 0,
+      "title": "Corrections",
+      "type": "integer"
+    },
+    "failures": {
+      "default": 3,
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Failures",
+      "type": "integer"
+    },
+    "generation_polls": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Generation Polls"
+    },
+    "generation_timeout_seconds": {
+      "default": 7200,
+      "minimum": 1,
+      "title": "Generation Timeout Seconds",
+      "type": "integer"
+    },
+    "github_timeout_seconds": {
+      "default": 3600,
+      "minimum": 1,
+      "title": "Github Timeout Seconds",
+      "type": "integer"
+    },
+    "lease_seconds": {
+      "default": 300,
+      "minimum": 10,
+      "title": "Lease Seconds",
+      "type": "integer"
+    },
+    "no_progress": {
+      "default": 4,
+      "maximum": 50,
+      "minimum": 2,
+      "title": "No Progress",
+      "type": "integer"
+    },
+    "observation_max_age_seconds": {
+      "default": 300,
+      "minimum": 1,
+      "title": "Observation Max Age Seconds",
+      "type": "integer"
+    },
+    "reconciliation": {
+      "default": 3,
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Reconciliation",
+      "type": "integer"
+    },
+    "retry_initial_seconds": {
+      "default": 2,
+      "minimum": 0,
+      "title": "Retry Initial Seconds",
+      "type": "number"
+    },
+    "retry_max_seconds": {
+      "default": 60,
+      "minimum": 0,
+      "title": "Retry Max Seconds",
+      "type": "number"
+    },
+    "transport_timeout_seconds": {
+      "default": 60,
+      "exclusiveMinimum": 0,
+      "title": "Transport Timeout Seconds",
+      "type": "number"
+    }
+  },
+  "title": "RetryPolicy",
+  "type": "object"
+}

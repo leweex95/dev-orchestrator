@@ -1,0 +1,8 @@
+{
+  "evidence_rules": {
+    "C1": {
+      "repositories": ["example/example"],
+      "workflow_ids": [7]
+    }
+  }
+}

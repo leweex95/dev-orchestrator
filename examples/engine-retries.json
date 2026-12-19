@@ -1,0 +1,9 @@
+{
+  "generation_timeout_seconds": 14400,
+  "github_timeout_seconds": 7200,
+  "transport_timeout_seconds": 60,
+  "retry_initial_seconds": 2,
+  "retry_max_seconds": 120,
+  "failures": 3,
+  "reconciliation": 3
+}

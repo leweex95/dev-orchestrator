@@ -20,6 +20,7 @@ class EventKind(StrEnum):
     POST_MERGE_FAILED = "post_merge_failed"
     WORKFLOW_CANCELLED = "workflow_cancelled"
     WORKFLOW_TIMED_OUT = "workflow_timed_out"
+    DEPENDENCY_DEADLINE = "dependency_deadline"
     MALFORMED_RESPONSE = "malformed_response"
     BLOCKER_RESOLVED = "blocker_resolved"
     MILESTONE_AUDIT = "milestone_audit"

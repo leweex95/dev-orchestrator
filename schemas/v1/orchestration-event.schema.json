@@ -396,6 +396,19 @@
     "Check": {
       "additionalProperties": false,
       "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
         "name": {
           "maxLength": 256,
           "minLength": 1,
@@ -979,6 +992,19 @@
           "minLength": 1,
           "title": "Message",
           "type": "string"
+        },
+        "retry_after_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After Seconds"
         },
         "retryable": {
           "title": "Retryable",

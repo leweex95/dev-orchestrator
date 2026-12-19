@@ -86,3 +86,10 @@ and outcome. D3 routes verified merge and post-merge results as separate events.
 This interface update leaves the GitHub, execution-state and response JSON
 schemas unchanged. Consumers should import the event types from the shared
 contract module.
+
+## D3 acceptance integration
+
+`dependency_deadline` requests recovery for an orchestration deadline and
+carries no fabricated GitHub verification. Completed transport responses may
+carry raw text without a parsed report. D3 passes it to
+`validate_or_correct` for the existing bounded correction flow.

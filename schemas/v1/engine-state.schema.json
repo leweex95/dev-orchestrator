@@ -1,0 +1,2231 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "criterion_id",
+        "description"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "AcceptanceEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "evidence_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/EvidenceResult"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "criterion_id",
+        "source",
+        "result",
+        "observed_at"
+      ],
+      "title": "AcceptanceEvidence",
+      "type": "object"
+    },
+    "AgentReport": {
+      "additionalProperties": false,
+      "description": "Structured footer required on completed development responses.",
+      "properties": {
+        "acceptance_criteria": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "blockers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Blocker"
+          },
+          "title": "Blockers",
+          "type": "array"
+        },
+        "completed_work": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CompletedWork"
+          },
+          "title": "Completed Work",
+          "type": "array"
+        },
+        "context_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextUpdate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "github_dependencies": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "post_merge": "#/$defs/PostMergeValidation",
+                "pr_checks": "#/$defs/PullRequestChecks",
+                "workflow_job": "#/$defs/WorkflowJob",
+                "workflow_run": "#/$defs/WorkflowRun"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PullRequestChecks"
+              },
+              {
+                "$ref": "#/$defs/WorkflowRun"
+              },
+              {
+                "$ref": "#/$defs/WorkflowJob"
+              },
+              {
+                "$ref": "#/$defs/PostMergeValidation"
+              }
+            ]
+          },
+          "title": "Github Dependencies",
+          "type": "array"
+        },
+        "milestone_completion_claim": {
+          "default": false,
+          "title": "Milestone Completion Claim",
+          "type": "boolean"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "next_action": {
+          "$ref": "#/$defs/NextAction"
+        },
+        "next_tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RoadmapTask"
+          },
+          "title": "Next Tasks",
+          "type": "array"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "outcome_actions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutcomeActions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReferencedPullRequest"
+          },
+          "title": "Pull Requests",
+          "type": "array"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/AgentState"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "request_id",
+        "objective_id",
+        "milestone_id",
+        "next_action",
+        "state",
+        "summary",
+        "rationale"
+      ],
+      "title": "AgentReport",
+      "type": "object"
+    },
+    "AgentState": {
+      "enum": [
+        "waiting_for_dependencies",
+        "ready_for_next_task",
+        "human_blocked",
+        "milestone_complete",
+        "failed"
+      ],
+      "title": "AgentState",
+      "type": "string"
+    },
+    "ArchitecturalDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "minLength": 1,
+          "title": "Decision",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "decision",
+        "rationale"
+      ],
+      "title": "ArchitecturalDecision",
+      "type": "object"
+    },
+    "AuthorizationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "deploy": {
+          "default": false,
+          "title": "Deploy",
+          "type": "boolean"
+        },
+        "destructive": {
+          "default": false,
+          "title": "Destructive",
+          "type": "boolean"
+        },
+        "evidence_rules": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EvidenceRule"
+          },
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Evidence Rules",
+          "type": "object"
+        },
+        "expenditure": {
+          "default": false,
+          "title": "Expenditure",
+          "type": "boolean"
+        },
+        "legacy_criterion_sources": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Legacy Criterion Sources",
+          "type": "object"
+        },
+        "merge": {
+          "default": false,
+          "title": "Merge",
+          "type": "boolean"
+        },
+        "post_merge_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Post Merge Checks",
+          "type": "array"
+        },
+        "post_merge_workflows": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Post Merge Workflows",
+          "type": "array"
+        },
+        "scope_changes": {
+          "default": false,
+          "title": "Scope Changes",
+          "type": "boolean"
+        }
+      },
+      "title": "AuthorizationPolicy",
+      "type": "object"
+    },
+    "Blocker": {
+      "additionalProperties": false,
+      "properties": {
+        "blocker_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Blocker Id",
+          "type": "string"
+        },
+        "dependencies": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "post_merge": "#/$defs/PostMergeValidation",
+                "pr_checks": "#/$defs/PullRequestChecks",
+                "workflow_job": "#/$defs/WorkflowJob",
+                "workflow_run": "#/$defs/WorkflowRun"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PullRequestChecks"
+              },
+              {
+                "$ref": "#/$defs/WorkflowRun"
+              },
+              {
+                "$ref": "#/$defs/WorkflowJob"
+              },
+              {
+                "$ref": "#/$defs/PostMergeValidation"
+              }
+            ]
+          },
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blocker_id",
+        "description"
+      ],
+      "title": "Blocker",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "name",
+        "status"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "CheckStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "success",
+        "failure",
+        "timed_out",
+        "cancelled",
+        "skipped",
+        "neutral",
+        "missing",
+        "uncertain"
+      ],
+      "title": "CheckStatus",
+      "type": "string"
+    },
+    "CompletedWork": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Criterion Ids",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "task_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "summary"
+      ],
+      "title": "CompletedWork",
+      "type": "object"
+    },
+    "ContextUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArchitecturalDecision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "progress_summary": {
+          "minLength": 1,
+          "title": "Progress Summary",
+          "type": "string"
+        },
+        "resolved_blocker_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Resolved Blocker Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "progress_summary"
+      ],
+      "title": "ContextUpdate",
+      "type": "object"
+    },
+    "Control": {
+      "enum": [
+        "active",
+        "paused",
+        "stopped"
+      ],
+      "title": "Control",
+      "type": "string"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "Conversation",
+      "type": "object"
+    },
+    "ConversationReference": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Id"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "title": "ConversationReference",
+      "type": "object"
+    },
+    "DependencyResult": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency": {
+          "discriminator": {
+            "mapping": {
+              "post_merge": "#/$defs/PostMergeValidation",
+              "pr_checks": "#/$defs/PullRequestChecks",
+              "workflow_job": "#/$defs/WorkflowJob",
+              "workflow_run": "#/$defs/WorkflowRun"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PullRequestChecks"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRun"
+            },
+            {
+              "$ref": "#/$defs/WorkflowJob"
+            },
+            {
+              "$ref": "#/$defs/PostMergeValidation"
+            }
+          ],
+          "title": "Dependency"
+        },
+        "observation": {
+          "$ref": "#/$defs/GitHubObservation"
+        },
+        "verification": {
+          "$ref": "#/$defs/GitHubVerification"
+        }
+      },
+      "required": [
+        "dependency",
+        "observation",
+        "verification"
+      ],
+      "title": "DependencyResult",
+      "type": "object"
+    },
+    "EvidenceResult": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceResult",
+      "type": "string"
+    },
+    "EvidenceRule": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "repositories": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+            "type": "string"
+          },
+          "title": "Repositories",
+          "type": "array"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories"
+      ],
+      "title": "EvidenceRule",
+      "type": "object"
+    },
+    "ExecutionIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "exclusiveMinimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "attempt",
+        "head_sha"
+      ],
+      "title": "ExecutionIdentity",
+      "type": "object"
+    },
+    "FailureCode": {
+      "enum": [
+        "authentication",
+        "rate_limited",
+        "timeout",
+        "unavailable",
+        "invalid_response",
+        "not_found",
+        "conflict",
+        "unknown"
+      ],
+      "title": "FailureCode",
+      "type": "string"
+    },
+    "GitHubObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "dependency": {
+          "discriminator": {
+            "mapping": {
+              "post_merge": "#/$defs/PostMergeValidation",
+              "pr_checks": "#/$defs/PullRequestChecks",
+              "workflow_job": "#/$defs/WorkflowJob",
+              "workflow_run": "#/$defs/WorkflowRun"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PullRequestChecks"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRun"
+            },
+            {
+              "$ref": "#/$defs/WorkflowJob"
+            },
+            {
+              "$ref": "#/$defs/PostMergeValidation"
+            }
+          ],
+          "title": "Dependency"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "jobs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorkflowJobObservation"
+          },
+          "title": "Jobs",
+          "type": "array"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "pull_request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullRequestObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorkflowRunObservation"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dependency",
+        "observed_at",
+        "outcome"
+      ],
+      "title": "GitHubObservation",
+      "type": "object"
+    },
+    "GitHubTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "pull_request": {
+          "exclusiveMinimum": 0,
+          "title": "Pull Request",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "pull_request"
+      ],
+      "title": "GitHubTarget",
+      "type": "object"
+    },
+    "GitHubVerification": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency": {
+          "discriminator": {
+            "mapping": {
+              "post_merge": "#/$defs/PostMergeValidation",
+              "pr_checks": "#/$defs/PullRequestChecks",
+              "workflow_job": "#/$defs/WorkflowJob",
+              "workflow_run": "#/$defs/WorkflowRun"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PullRequestChecks"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRun"
+            },
+            {
+              "$ref": "#/$defs/WorkflowJob"
+            },
+            {
+              "$ref": "#/$defs/PostMergeValidation"
+            }
+          ],
+          "title": "Dependency"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "unmet_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Unmet Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dependency",
+        "outcome",
+        "evaluated_at"
+      ],
+      "title": "GitHubVerification",
+      "type": "object"
+    },
+    "MergeStatus": {
+      "enum": [
+        "mergeable",
+        "conflicting",
+        "pending",
+        "merged",
+        "not_merged",
+        "uncertain"
+      ],
+      "title": "MergeStatus",
+      "type": "string"
+    },
+    "NextAction": {
+      "enum": [
+        "continue",
+        "wait",
+        "complete",
+        "blocked",
+        "rollover"
+      ],
+      "title": "NextAction",
+      "type": "string"
+    },
+    "OutcomeActions": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelled": {
+          "minLength": 1,
+          "title": "Cancelled",
+          "type": "string"
+        },
+        "failure": {
+          "minLength": 1,
+          "title": "Failure",
+          "type": "string"
+        },
+        "success": {
+          "minLength": 1,
+          "title": "Success",
+          "type": "string"
+        },
+        "timed_out": {
+          "minLength": 1,
+          "title": "Timed Out",
+          "type": "string"
+        }
+      },
+      "required": [
+        "success",
+        "failure",
+        "cancelled",
+        "timed_out"
+      ],
+      "title": "OutcomeActions",
+      "type": "object"
+    },
+    "Phase": {
+      "enum": [
+        "ready",
+        "submitting",
+        "generating",
+        "monitoring",
+        "complete"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "PostMergeValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "post_merge",
+          "default": "post_merge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PostMergeValidation",
+      "type": "object"
+    },
+    "Priority": {
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "Prompt": {
+      "additionalProperties": false,
+      "properties": {
+        "context_package_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Package Id"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "outstanding_criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Outstanding Criterion Ids",
+          "type": "array"
+        },
+        "request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "objective_id",
+        "milestone_id",
+        "text"
+      ],
+      "title": "Prompt",
+      "type": "object"
+    },
+    "ProviderFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FailureCode"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retry_after_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After Seconds"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "submission": {
+          "$ref": "#/$defs/SubmissionCertainty",
+          "default": "not_submitted"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "ProviderFailure",
+      "type": "object"
+    },
+    "PullRequestChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "pr_checks",
+          "default": "pr_checks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PullRequestChecks",
+      "type": "object"
+    },
+    "PullRequestObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "merge_status": {
+          "$ref": "#/$defs/MergeStatus"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/PullRequestState"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target",
+        "state",
+        "merge_status"
+      ],
+      "title": "PullRequestObservation",
+      "type": "object"
+    },
+    "PullRequestState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged",
+        "unknown"
+      ],
+      "title": "PullRequestState",
+      "type": "string"
+    },
+    "ReferencedPullRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "number": {
+          "exclusiveMinimum": 0,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "number",
+        "url"
+      ],
+      "title": "ReferencedPullRequest",
+      "type": "object"
+    },
+    "RetryPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "corrections": {
+          "default": 2,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Corrections",
+          "type": "integer"
+        },
+        "failures": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Failures",
+          "type": "integer"
+        },
+        "generation_polls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generation Polls"
+        },
+        "generation_timeout_seconds": {
+          "default": 7200,
+          "minimum": 1,
+          "title": "Generation Timeout Seconds",
+          "type": "integer"
+        },
+        "github_timeout_seconds": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Github Timeout Seconds",
+          "type": "integer"
+        },
+        "lease_seconds": {
+          "default": 300,
+          "minimum": 10,
+          "title": "Lease Seconds",
+          "type": "integer"
+        },
+        "no_progress": {
+          "default": 4,
+          "maximum": 50,
+          "minimum": 2,
+          "title": "No Progress",
+          "type": "integer"
+        },
+        "observation_max_age_seconds": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Observation Max Age Seconds",
+          "type": "integer"
+        },
+        "reconciliation": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Reconciliation",
+          "type": "integer"
+        },
+        "retry_initial_seconds": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Retry Initial Seconds",
+          "type": "number"
+        },
+        "retry_max_seconds": {
+          "default": 60,
+          "minimum": 0,
+          "title": "Retry Max Seconds",
+          "type": "number"
+        },
+        "transport_timeout_seconds": {
+          "default": 60,
+          "exclusiveMinimum": 0,
+          "title": "Transport Timeout Seconds",
+          "type": "number"
+        }
+      },
+      "title": "RetryPolicy",
+      "type": "object"
+    },
+    "RoadmapTask": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_checks": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Acceptance Checks",
+          "type": "array"
+        },
+        "blocker_removal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocker Removal"
+        },
+        "criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Criterion Ids",
+          "type": "array"
+        },
+        "deliverable": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deliverable"
+        },
+        "depends_on": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "expected_contribution": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Contribution"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "default": "normal"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus",
+          "default": "todo"
+        },
+        "task_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "objective_id",
+        "milestone_id",
+        "title",
+        "rationale"
+      ],
+      "title": "RoadmapTask",
+      "type": "object"
+    },
+    "SubmissionCertainty": {
+      "enum": [
+        "accepted",
+        "not_submitted",
+        "uncertain"
+      ],
+      "title": "SubmissionCertainty",
+      "type": "string"
+    },
+    "SubmissionReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "certainty": {
+          "$ref": "#/$defs/SubmissionCertainty"
+        },
+        "conversation_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_submission_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Submission Id"
+        },
+        "request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "request_id",
+        "certainty"
+      ],
+      "title": "SubmissionReceipt",
+      "type": "object"
+    },
+    "TaskStatus": {
+      "enum": [
+        "todo",
+        "in_progress",
+        "blocked"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "WorkflowJob": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "workflow_job",
+          "default": "workflow_job",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "job_id"
+      ],
+      "title": "WorkflowJob",
+      "type": "object"
+    },
+    "WorkflowJobObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "execution": {
+          "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "execution",
+        "job_id",
+        "name",
+        "status"
+      ],
+      "title": "WorkflowJobObservation",
+      "type": "object"
+    },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "workflow_run",
+          "default": "workflow_run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id"
+      ],
+      "title": "WorkflowRun",
+      "type": "object"
+    },
+    "WorkflowRunObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "execution": {
+          "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "workflow_id": {
+          "exclusiveMinimum": 0,
+          "title": "Workflow Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "execution",
+        "workflow_id",
+        "status"
+      ],
+      "title": "WorkflowRunObservation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "attachment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConversationReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "blockers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Blocker"
+      },
+      "title": "Blockers",
+      "type": "array"
+    },
+    "candidate_evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AcceptanceEvidence"
+      },
+      "title": "Candidate Evidence",
+      "type": "array"
+    },
+    "checkpoint_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Checkpoint Id"
+    },
+    "control": {
+      "$ref": "#/$defs/Control",
+      "default": "active"
+    },
+    "conversation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Conversation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conversation_generation": {
+      "default": 0,
+      "title": "Conversation Generation",
+      "type": "integer"
+    },
+    "corrections": {
+      "default": 0,
+      "title": "Corrections",
+      "type": "integer"
+    },
+    "decisions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchitecturalDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "deferred_dependencies": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "post_merge": "#/$defs/PostMergeValidation",
+            "pr_checks": "#/$defs/PullRequestChecks",
+            "workflow_job": "#/$defs/WorkflowJob",
+            "workflow_run": "#/$defs/WorkflowRun"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PullRequestChecks"
+          },
+          {
+            "$ref": "#/$defs/WorkflowRun"
+          },
+          {
+            "$ref": "#/$defs/WorkflowJob"
+          },
+          {
+            "$ref": "#/$defs/PostMergeValidation"
+          }
+        ]
+      },
+      "title": "Deferred Dependencies",
+      "type": "array"
+    },
+    "dependencies": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "post_merge": "#/$defs/PostMergeValidation",
+            "pr_checks": "#/$defs/PullRequestChecks",
+            "workflow_job": "#/$defs/WorkflowJob",
+            "workflow_run": "#/$defs/WorkflowRun"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PullRequestChecks"
+          },
+          {
+            "$ref": "#/$defs/WorkflowRun"
+          },
+          {
+            "$ref": "#/$defs/WorkflowJob"
+          },
+          {
+            "$ref": "#/$defs/PostMergeValidation"
+          }
+        ]
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "dependency_deadlines": {
+      "additionalProperties": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "title": "Dependency Deadlines",
+      "type": "object"
+    },
+    "diagnostic": {
+      "default": "",
+      "title": "Diagnostic",
+      "type": "string"
+    },
+    "event_detail": {
+      "default": "",
+      "title": "Event Detail",
+      "type": "string"
+    },
+    "event_verification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GitHubVerification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "execution_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Execution Id",
+      "type": "string"
+    },
+    "failures": {
+      "default": 0,
+      "title": "Failures",
+      "type": "integer"
+    },
+    "followups": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/GitHubVerification"
+      },
+      "title": "Followups",
+      "type": "array"
+    },
+    "generation_deadline": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Generation Deadline"
+    },
+    "generation_polls": {
+      "default": 0,
+      "title": "Generation Polls",
+      "type": "integer"
+    },
+    "github_failures": {
+      "default": 0,
+      "title": "Github Failures",
+      "type": "integer"
+    },
+    "merged_targets": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/GitHubTarget"
+      },
+      "title": "Merged Targets",
+      "type": "array"
+    },
+    "next_event": {
+      "default": "strategic_reassessment",
+      "title": "Next Event",
+      "type": "string"
+    },
+    "observation_signatures": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Observation Signatures",
+      "type": "array"
+    },
+    "phase": {
+      "$ref": "#/$defs/Phase",
+      "default": "ready"
+    },
+    "policy": {
+      "$ref": "#/$defs/AuthorizationPolicy"
+    },
+    "product": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Product",
+      "type": "string"
+    },
+    "progress_summary": {
+      "default": "",
+      "title": "Progress Summary",
+      "type": "string"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Prompt"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "proposed_tasks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RoadmapTask"
+      },
+      "title": "Proposed Tasks",
+      "type": "array"
+    },
+    "reassessed_stagnation": {
+      "default": false,
+      "title": "Reassessed Stagnation",
+      "type": "boolean"
+    },
+    "receipt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubmissionReceipt"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reconciliations": {
+      "default": 0,
+      "title": "Reconciliations",
+      "type": "integer"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "results": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DependencyResult"
+      },
+      "title": "Results",
+      "type": "array"
+    },
+    "retries": {
+      "$ref": "#/$defs/RetryPolicy"
+    },
+    "retry_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry At"
+    },
+    "revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sequence": {
+      "default": 0,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "stagnant_cycles": {
+      "default": 0,
+      "title": "Stagnant Cycles",
+      "type": "integer"
+    },
+    "submission_attempts": {
+      "default": 0,
+      "title": "Submission Attempts",
+      "type": "integer"
+    },
+    "task_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    }
+  },
+  "required": [
+    "execution_id",
+    "product",
+    "policy",
+    "retries"
+  ],
+  "title": "EngineState",
+  "type": "object"
+}

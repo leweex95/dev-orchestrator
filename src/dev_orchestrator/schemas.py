@@ -21,18 +21,22 @@ from .contracts.v1 import (
 )
 from .contracts.verification import GitHubVerification
 from .contracts.work_v1 import AcceptanceEvidence
+from .engine_models import AuthorizationPolicy, EngineState, EvidenceRule, RetryPolicy
 
 SCHEMAS = {
     "acceptance-evidence": AcceptanceEvidence,
     "active-roadmap": ActiveRoadmap,
     "agent-report": AgentReport,
     "agent-response": AgentResponse,
+    "authorization-policy": AuthorizationPolicy,
     "context-package": ContextPackage,
     "conversation": Conversation,
     "conversation-reference": ConversationReference,
     "development-record": DevelopmentRecord,
     "execution-checkpoint": ExecutionCheckpoint,
     "execution-state": ExecutionState,
+    "engine-state": EngineState,
+    "evidence-rule": EvidenceRule,
     "github-dependencies": GitHubDependencies,
     "github-observation": GitHubObservation,
     "github-verification": GitHubVerification,
@@ -40,5 +44,6 @@ SCHEMAS = {
     "project-config": ProjectConfig,
     "prompt": Prompt,
     "provider-failure": ProviderFailure,
+    "retry-policy": RetryPolicy,
     "submission-receipt": SubmissionReceipt,
 }

@@ -121,6 +121,7 @@ class ProviderFailure(Versioned):
     message: Text
     retryable: bool
     submission: SubmissionCertainty = SubmissionCertainty.NOT_SUBMITTED
+    retry_after_seconds: Annotated[float, Field(ge=0)] | None = None
 
 
 class ProviderError(Exception):
@@ -147,8 +148,10 @@ class AgentResponse(Versioned):
     def validate_response(self) -> "AgentResponse":
         if (self.status == ResponseStatus.FAILED) != (self.failure is not None):
             raise ValueError("only failed responses require a provider failure")
-        if (self.status == ResponseStatus.COMPLETED) != (self.report is not None):
-            raise ValueError("only completed responses require a report")
+        if self.report is not None and self.status != ResponseStatus.COMPLETED:
+            raise ValueError("only completed responses may contain a report")
+        # A completed response without a report carries the raw message in text.
+        # D1 validates or corrects it, including an empty or malformed message.
         if self.report and self.report.request_id != self.request_id:
             raise ValueError("report request ID does not match response")
         return self

@@ -51,6 +51,10 @@ TEMPLATES = {
     EventKind.POST_MERGE_FAILED: "Investigate the verified post-merge failure and propose a fix.",
     EventKind.WORKFLOW_CANCELLED: "Assess the verified cancellation and determine a continuation.",
     EventKind.WORKFLOW_TIMED_OUT: "Assess the verified timeout and propose a measurable recovery.",
+    EventKind.DEPENDENCY_DEADLINE: (
+        "The orchestration wait deadline expired. Investigate the pending dependency "
+        "and report a bounded recovery. Its GitHub outcome is still unverified."
+    ),
     EventKind.MALFORMED_RESPONSE: "Correct the previous response using the required JSON footer.",
     EventKind.BLOCKER_RESOLVED: "Use the supplied resolution to resume the outstanding work.",
     EventKind.MILESTONE_AUDIT: "Audit outstanding acceptance criteria against verified evidence.",
