@@ -22,6 +22,64 @@
       "title": "AcceptanceCriterion",
       "type": "object"
     },
+    "AcceptanceEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "evidence_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/EvidenceResult"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "criterion_id",
+        "source",
+        "result",
+        "observed_at"
+      ],
+      "title": "AcceptanceEvidence",
+      "type": "object"
+    },
     "ArchitecturalDecision": {
       "additionalProperties": false,
       "properties": {
@@ -101,6 +159,15 @@
       ],
       "title": "Blocker",
       "type": "object"
+    },
+    "EvidenceResult": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceResult",
+      "type": "string"
     },
     "ExecutionCheckpoint": {
       "additionalProperties": false,
@@ -444,6 +511,81 @@
       "title": "PullRequestChecks",
       "type": "object"
     },
+    "RepositoryPullRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "base_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "number": {
+          "exclusiveMinimum": 0,
+          "title": "Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "head_sha",
+        "base_sha"
+      ],
+      "title": "RepositoryPullRequest",
+      "type": "object"
+    },
+    "RepositorySnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "default_branch": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Default Branch",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "open_pull_requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RepositoryPullRequest"
+          },
+          "title": "Open Pull Requests",
+          "type": "array"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "default_branch",
+        "head_sha",
+        "observed_at"
+      ],
+      "title": "RepositorySnapshot",
+      "type": "object"
+    },
     "RoadmapTask": {
       "additionalProperties": false,
       "properties": {
@@ -713,11 +855,35 @@
       "title": "Completed Dependency Ids",
       "type": "array"
     },
+    "evidence_references": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Evidence References",
+      "type": "array"
+    },
     "execution_id": {
       "maxLength": 256,
       "minLength": 1,
       "title": "Execution Id",
       "type": "string"
+    },
+    "handover_request_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handover Request Id"
     },
     "instructions": {
       "default": "",
@@ -745,11 +911,39 @@
       "title": "Objectives",
       "type": "array"
     },
+    "original_objectives": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ProductObjective"
+      },
+      "title": "Original Objectives",
+      "type": "array"
+    },
     "package_id": {
       "maxLength": 256,
       "minLength": 1,
       "title": "Package Id",
       "type": "string"
+    },
+    "repository_snapshots": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RepositorySnapshot"
+      },
+      "title": "Repository Snapshots",
+      "type": "array"
+    },
+    "roadmap_reference": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Roadmap Reference"
     },
     "schema_version": {
       "const": "1.0",
@@ -763,6 +957,14 @@
         "$ref": "#/$defs/RoadmapTask"
       },
       "title": "Tasks",
+      "type": "array"
+    },
+    "verified_evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AcceptanceEvidence"
+      },
+      "title": "Verified Evidence",
       "type": "array"
     }
   },

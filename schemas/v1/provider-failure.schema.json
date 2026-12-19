@@ -9,7 +9,9 @@
         "invalid_response",
         "not_found",
         "conflict",
-        "unknown"
+        "unknown",
+        "context_exhausted",
+        "conversation_inaccessible"
       ],
       "title": "FailureCode",
       "type": "string"

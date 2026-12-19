@@ -8,6 +8,20 @@ from pydantic import AwareDatetime, Field, model_validator
 from .base_v1 import CommitSha, Contract, Identifier, PositiveId, Repository, Versioned
 
 
+class RepositoryPullRequest(Contract):
+    number: PositiveId
+    head_sha: CommitSha
+    base_sha: CommitSha
+
+
+class RepositorySnapshot(Versioned):
+    repository: Repository
+    default_branch: Identifier
+    head_sha: CommitSha
+    observed_at: AwareDatetime
+    open_pull_requests: tuple[RepositoryPullRequest, ...] = ()
+
+
 class GitHubTarget(Contract):
     repository: Repository
     pull_request: PositiveId

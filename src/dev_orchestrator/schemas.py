@@ -1,7 +1,7 @@
 """Export JSON Schema for public v1 contracts."""
 
 from .config import ProjectConfig
-from .contracts.github_v1 import GitHubDependencies, GitHubObservation
+from .contracts.github_v1 import GitHubDependencies, GitHubObservation, RepositorySnapshot
 from .contracts.roadmap_v1 import (
     ActiveRoadmap,
     ContextPackage,
@@ -17,11 +17,12 @@ from .contracts.v1 import (
     OrchestrationEvent,
     Prompt,
     ProviderFailure,
+    RequestResolution,
     SubmissionReceipt,
 )
 from .contracts.verification import GitHubVerification
 from .contracts.work_v1 import AcceptanceEvidence
-from .engine_models import AuthorizationPolicy, EngineState, EvidenceRule, RetryPolicy
+from .engine_models import AuthorizationPolicy, EngineState, EvidenceRule, RetryPolicy, Rollover
 from .github_monitor import (
     GitHubChangeEvent,
     GitHubError,
@@ -56,6 +57,9 @@ SCHEMAS = {
     "project-config": ProjectConfig,
     "prompt": Prompt,
     "provider-failure": ProviderFailure,
+    "request-resolution": RequestResolution,
+    "repository-snapshot": RepositorySnapshot,
+    "rollover": Rollover,
     "retry-policy": RetryPolicy,
     "submission-receipt": SubmissionReceipt,
 }

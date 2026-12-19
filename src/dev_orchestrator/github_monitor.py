@@ -29,6 +29,8 @@ from .contracts.github_v1 import (
     PullRequestChecks,
     PullRequestObservation,
     PullRequestState,
+    RepositoryPullRequest,
+    RepositorySnapshot,
     WorkflowJob,
     WorkflowJobObservation,
     WorkflowRun,
@@ -376,24 +378,66 @@ class ReadOnlyGitHubMonitor:
     async def observe(self, dependency: GitHubDependency) -> GitHubObservation:
         result = await self.inspect(dependency)
         if result.health.error:
-            error = result.health.error
-            code = {
-                GitHubErrorCode.AUTHENTICATION: FailureCode.AUTHENTICATION,
-                GitHubErrorCode.FORBIDDEN: FailureCode.AUTHENTICATION,
-                GitHubErrorCode.RATE_LIMIT: FailureCode.RATE_LIMITED,
-                GitHubErrorCode.NOT_FOUND: FailureCode.NOT_FOUND,
-                GitHubErrorCode.INVALID_RESPONSE: FailureCode.INVALID_RESPONSE,
-                GitHubErrorCode.TRANSPORT: FailureCode.UNAVAILABLE,
-            }[error.code]
+            raise self._provider_error(result.health.error)
+        return result.observation
+
+    @staticmethod
+    def _provider_error(error: GitHubError) -> ProviderError:
+        code = {
+            GitHubErrorCode.AUTHENTICATION: FailureCode.AUTHENTICATION,
+            GitHubErrorCode.FORBIDDEN: FailureCode.AUTHENTICATION,
+            GitHubErrorCode.RATE_LIMIT: FailureCode.RATE_LIMITED,
+            GitHubErrorCode.NOT_FOUND: FailureCode.NOT_FOUND,
+            GitHubErrorCode.INVALID_RESPONSE: FailureCode.INVALID_RESPONSE,
+            GitHubErrorCode.TRANSPORT: FailureCode.UNAVAILABLE,
+        }[error.code]
+        return ProviderError(
+            ProviderFailure(
+                code=code,
+                message=error.message,
+                retryable=error.retryable,
+                retry_after_seconds=error.retry_after_seconds,
+            )
+        )
+
+    async def snapshot(self, repository: str) -> RepositorySnapshot:
+        root = f"repos/{repository}"
+        try:
+            data = await self.api.get(root)
+            if data["full_name"].casefold() != repository.casefold():
+                raise ValueError("repository mismatch")
+            branch = data["default_branch"]
+            head = await self.api.get(f"{root}/branches/{quote(branch, safe='')}")
+            if head["name"] != branch:
+                raise ValueError("branch mismatch")
+            pulls = await self.api.pages(f"{root}/pulls?state=open", None)
+            for pr in pulls:
+                if pr["base"]["repo"]["full_name"].casefold() != repository.casefold():
+                    raise ValueError("pull request repository mismatch")
+            return RepositorySnapshot(
+                repository=repository,
+                default_branch=branch,
+                head_sha=head["commit"]["sha"],
+                observed_at=utc_now(),
+                open_pull_requests=tuple(
+                    RepositoryPullRequest(
+                        number=pr["number"],
+                        head_sha=pr["head"]["sha"],
+                        base_sha=pr["base"]["sha"],
+                    )
+                    for pr in sorted(pulls, key=lambda p: p["number"])
+                ),
+            )
+        except GitHubAPIError as exc:
+            raise self._provider_error(exc.error) from exc
+        except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError(
                 ProviderFailure(
-                    code=code,
-                    message=error.message,
-                    retryable=error.retryable,
-                    retry_after_seconds=error.retry_after_seconds,
+                    code=FailureCode.INVALID_RESPONSE,
+                    message="Invalid repository snapshot",
+                    retryable=False,
                 )
-            )
-        return result.observation
+            ) from exc
 
     @staticmethod
     def _unknown(dependency: GitHubDependency, detail: str) -> GitHubObservation:

@@ -10,8 +10,8 @@ directly. The D0 `ExecutionCoordinator` interface is available through
 `CoordinatorAdapter`. The engine also exposes a bounded `tick` and a polling
 `run` for direct use.
 
-D4 owns live rollover and advanced compaction. D5 owns TextGenHub transport.
-Neither is implemented here. The offline adapter is a single-process fixture
+D4 owns rollover and bounded handovers. D5 owns TextGenHub transport.
+The offline adapter is a single-process fixture
 with simulated evidence and must never be used for production verification.
 
 ## Lifecycle
@@ -107,7 +107,7 @@ architectural decisions, blockers, pending dependencies, next task IDs and a
 compact progress summary. D1 builds a context package within the configured
 byte budget. Essential context that cannot fit causes a safe pause. Historical
 journal entries are never inserted into prompts. Full conversation rollover
-remains D4 work.
+is documented in [D4 context rollover](context-rollover.md).
 
 `engine status` prints structured state and record counts. The store's
 `journal(execution_id, after=..., limit=...)` returns bounded diagnostic pages.

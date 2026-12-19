@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from .contracts.roadmap_v1 import ActiveRoadmap, ExecutionCheckpoint
 from .contracts.storage import RevisionConflict
-from .contracts.work_v1 import AcceptanceEvidence, RoadmapTask
+from .contracts.work_v1 import AcceptanceEvidence, ProductObjective, RoadmapTask
 from .engine_models import EngineState
 
 
@@ -46,6 +46,8 @@ class SQLiteStore:
                 CREATE TABLE IF NOT EXISTS archive (
                     product TEXT NOT NULL, task TEXT NOT NULL, data TEXT NOT NULL,
                     PRIMARY KEY(product, task));
+                CREATE TABLE IF NOT EXISTS completed_tasks (
+                    product TEXT NOT NULL, task TEXT NOT NULL, PRIMARY KEY(product, task));
                 CREATE TABLE IF NOT EXISTS requests (
                     execution TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
                     PRIMARY KEY(execution, id));
@@ -65,6 +67,9 @@ class SQLiteStore:
                     execution TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
                     PRIMARY KEY(execution, id));
                 CREATE TABLE IF NOT EXISTS conversations (
+                    execution TEXT NOT NULL, generation INTEGER NOT NULL, data TEXT NOT NULL,
+                    PRIMARY KEY(execution, generation));
+                CREATE TABLE IF NOT EXISTS rollovers (
                     execution TEXT NOT NULL, generation INTEGER NOT NULL, data TEXT NOT NULL,
                     PRIMARY KEY(execution, generation));
                 CREATE TABLE IF NOT EXISTS objective_revisions (
@@ -115,6 +120,10 @@ class SQLiteStore:
                 (state.execution_id, state.product, 0, state.model_dump_json()),
             )
             self._planning_rows(db, roadmap)
+            db.executemany(
+                "INSERT OR IGNORE INTO completed_tasks VALUES (?,?)",
+                ((roadmap.product, task) for task in roadmap.completed_dependency_ids),
+            )
             self._journal(db, state.execution_id, "initialized", {"product": state.product})
 
     @staticmethod
@@ -153,6 +162,26 @@ class SQLiteStore:
         if not row:
             raise KeyError(product)
         return ActiveRoadmap.model_validate_json(row[0])
+
+    def original_objectives(self, product: str) -> tuple[ProductObjective, ...]:
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT objectives FROM projects WHERE product=?", (product,)
+            ).fetchone()
+        if not row:
+            raise KeyError(product)
+        return tuple(ProductObjective.model_validate(item) for item in json.loads(row[0]))
+
+    def is_completed_task(self, product: str, task_id: str) -> bool:
+        with self.transaction() as db:
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM completed_tasks WHERE product=? AND task=?", (product, task_id)
+                ).fetchone()
+                or db.execute(
+                    "SELECT 1 FROM archive WHERE product=? AND task=?", (product, task_id)
+                ).fetchone()
+            )
 
     def acquire(self, product: str, owner: str, seconds: int) -> None:
         with self.transaction() as db:
@@ -209,6 +238,18 @@ class SQLiteStore:
                 previous = db.execute(
                     "SELECT data FROM roadmaps WHERE product=?", (state.product,)
                 ).fetchone()[0]
+                previous_roadmap = ActiveRoadmap.model_validate_json(previous)
+                db.executemany(
+                    "INSERT OR IGNORE INTO completed_tasks VALUES (?,?)",
+                    (
+                        (state.product, task)
+                        for task in (
+                            *previous_roadmap.completed_dependency_ids,
+                            *roadmap.completed_dependency_ids,
+                            *(task.task_id for task in archive),
+                        )
+                    ),
+                )
                 original = json.dumps(
                     [
                         o.model_dump(mode="json")
@@ -286,6 +327,15 @@ class SQLiteStore:
                         state.conversation.model_dump_json(),
                     ),
                 )
+            if state.rollover:
+                db.execute(
+                    "INSERT OR REPLACE INTO rollovers VALUES (?,?,?)",
+                    (
+                        state.execution_id,
+                        state.rollover.generation,
+                        state.rollover.model_dump_json(),
+                    ),
+                )
             for dep in state.dependencies:
                 encoded = dep.model_dump_json()
                 db.execute(
@@ -319,6 +369,14 @@ class SQLiteStore:
         with self.transaction() as db:
             row = db.execute("SELECT data FROM checkpoints WHERE id=?", (checkpoint_id,)).fetchone()
         return ExecutionCheckpoint.model_validate_json(row[0]) if row else None
+
+    def rollover_history(self, execution_id: str) -> list[dict]:
+        """Return persisted predecessor/successor records in generation order."""
+        with self.transaction() as db:
+            rows = db.execute(
+                "SELECT data FROM rollovers WHERE execution=? ORDER BY generation", (execution_id,)
+            ).fetchall()
+        return [json.loads(row[0]) for row in rows]
 
     def evidence(self, execution_id: str) -> tuple[AcceptanceEvidence, ...]:
         with self.transaction() as db:
