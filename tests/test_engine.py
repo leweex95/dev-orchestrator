@@ -1095,7 +1095,7 @@ def test_submission_transport_timeout_reconciles_without_replay(tmp_path):
     async def scenario():
         await until(engine, lambda s: s.phase == Phase.SUBMITTING)
         uncertain = await engine.tick("E")
-        assert uncertain.phase == Phase.SUBMITTING and uncertain.reconciliations == 1
+        assert uncertain.phase == Phase.SUBMITTING and uncertain.submission_attempts == 1
         await until(engine, lambda s: s.phase == Phase.READY)
         assert len(conversation.submissions) == 1
 
@@ -1228,5 +1228,120 @@ def test_generation_can_poll_beyond_old_count_limit(tmp_path):
         clock.advance(1800)
         await until(engine, lambda s: s.phase == Phase.READY)
         assert len(conversation.submissions) == 1
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("raise_uncertain", [False, True])
+def test_confirmed_non_submission_exhausts_attempt_budget_and_honors_delay(
+    tmp_path, raise_uncertain
+):
+    from dev_orchestrator.contracts.v1 import (
+        FailureCode,
+        ProviderError,
+        ProviderFailure,
+        SubmissionCertainty,
+        SubmissionReceipt,
+    )
+
+    engine, conversation, github = make_engine(tmp_path / "s.db", [])
+    state = engine.store.load("E")
+    engine.store.acquire("P", "test", 60)
+    engine.store.commit(
+        state.model_copy(
+            update={
+                "retries": RetryPolicy(
+                    reconciliation=3, retry_initial_seconds=0, retry_max_seconds=60
+                )
+            }
+        ),
+        owner="test",
+        kind="test.policy",
+    )
+    engine.store.release("P", "test")
+    clock = ManualClock()
+    engine.now = clock.now
+    submitted_at = []
+    confirmed_at = []
+
+    async def reconcile(cid, rid):
+        if not submitted_at:
+            return SubmissionReceipt(
+                conversation_id=cid, request_id=rid, certainty=SubmissionCertainty.NOT_SUBMITTED
+            )
+        confirmed_at.append(clock.now())
+        return SubmissionReceipt(
+            conversation_id=cid,
+            request_id=rid,
+            certainty=SubmissionCertainty.NOT_SUBMITTED,
+            failure=ProviderFailure(
+                code=FailureCode.RATE_LIMITED,
+                message="Retry later",
+                retryable=True,
+                retry_after_seconds=10,
+            ),
+        )
+
+    async def submit(cid, prompt):
+        if confirmed_at:
+            assert (clock.now() - confirmed_at[-1]).total_seconds() >= 10
+        submitted_at.append(clock.now())
+        failure = ProviderFailure(
+            code=FailureCode.TIMEOUT,
+            message="Acknowledgement lost",
+            retryable=True,
+            submission=SubmissionCertainty.UNCERTAIN,
+            retry_after_seconds=4,
+        )
+        if raise_uncertain:
+            raise ProviderError(failure)
+        return SubmissionReceipt(
+            conversation_id=cid,
+            request_id=prompt.request_id,
+            certainty=SubmissionCertainty.UNCERTAIN,
+            failure=failure,
+        )
+
+    conversation.reconcile = reconcile
+    conversation.submit = submit
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.SUBMITTING)
+        first = await engine.tick("E")
+        assert first.submission_attempts == 1
+        assert first.retry_at == clock.now() + __import__("datetime").timedelta(seconds=4)
+        assert (await engine.tick("E")).revision == first.revision
+        clock.advance(4)
+        deferred = await engine.tick("E")
+        assert deferred.receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
+        assert len(submitted_at) == 1
+        # A restart must retain both the attempt count and the retry restriction.
+        restarted = Engine(
+            SQLiteStore(tmp_path / "s.db"),
+            conversation,
+            github,
+            ScriptVerifier(),
+            AgentServices(),
+            AgentServices(),
+            now=clock.now,
+        )
+        assert (await restarted.tick("E")).revision == deferred.revision
+        clock.advance(10)
+        second = await restarted.tick("E")
+        assert second.submission_attempts == 2 and len(submitted_at) == 2
+        clock.advance(4)
+        deferred = await restarted.tick("E")
+        assert len(submitted_at) == 2
+        clock.advance(10)
+        third = await restarted.tick("E")
+        assert third.submission_attempts == 3 and len(submitted_at) == 3
+        clock.advance(4)
+        paused = await restarted.tick("E")
+        assert paused.control == Control.PAUSED and "budget exhausted" in paused.diagnostic
+        assert len(submitted_at) == 3
+        restarted.resume("E")
+        clock.advance(60)
+        assert (await restarted.tick("E")).control == Control.PAUSED
+        assert len(submitted_at) == 3
 
     run(scenario())

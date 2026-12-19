@@ -73,6 +73,9 @@ Transport calls have a separate timeout. Retryable failures use persisted
 exponential backoff, honoring provider retry-after values. A requested delay
 above the configured maximum pauses the execution until that delay has passed.
 A submission timeout is uncertain and must be reconciled before any retry.
+Each submission attempt is persisted before transport I/O. The reconciliation
+budget also caps submission attempts. A definitive non-submission permits a
+retry only after its persisted delay; exhausting the budget pauses execution.
 A failed retrieval retries retrieval of the same request. Configure limits
 with `--retries examples/engine-retries.json` at initialization.
 

@@ -116,6 +116,7 @@ class EngineState(Versioned):
     failures: int = 0
     github_failures: int = 0
     reconciliations: int = 0
+    submission_attempts: int = 0
     generation_polls: int = 0
     generation_deadline: AwareDatetime | None = None
     dependency_deadlines: dict[str, AwareDatetime] = Field(default_factory=dict)

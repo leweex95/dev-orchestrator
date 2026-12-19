@@ -2200,6 +2200,11 @@
       "title": "Stagnant Cycles",
       "type": "integer"
     },
+    "submission_attempts": {
+      "default": 0,
+      "title": "Submission Attempts",
+      "type": "integer"
+    },
     "task_id": {
       "anyOf": [
         {

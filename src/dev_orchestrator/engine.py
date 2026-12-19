@@ -36,6 +36,7 @@ from .contracts.v1 import (
     ProviderFailure,
     ResponseStatus,
     SubmissionCertainty,
+    SubmissionReceipt,
 )
 from .contracts.verification import GitHubVerifier
 from .contracts.work_v1 import EvidenceResult, TaskStatus
@@ -370,6 +371,8 @@ class Engine:
                 if state.phase == Phase.MONITORING:
                     return await self._monitor(state, owner)
             except ProviderError as exc:
+                # Provider calls can follow a durable submission-attempt write.
+                state = self.store.load(execution_id)
                 if (
                     exc.failure.retry_after_seconds is not None
                     and exc.failure.retry_after_seconds > state.retries.retry_max_seconds
@@ -527,6 +530,7 @@ class Engine:
             task_id=task_id,
             event_detail="",
             receipt=None,
+            submission_attempts=0,
             generation_deadline=None,
             diagnostic="Prompt intent persisted",
         )
@@ -535,15 +539,82 @@ class Engine:
         if not state.conversation or not state.prompt:
             return self._pause(state, owner, "Missing durable submission intent")
         cid, prompt = state.conversation.conversation_id, state.prompt
-        # Always reconcile the durable intent first, including after a crash during submit.
-        receipt = await self._io(self.conversation.reconcile(cid, prompt.request_id), state)
+        # A persisted definitive non-submission can be used after its delay. The
+        # attempt write clears it before I/O, so a crash during submit reconciles.
+        if (
+            state.receipt
+            and state.receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
+            and state.retry_at is not None
+        ):
+            receipt = state.receipt
+        else:
+            receipt = await self._io(self.conversation.reconcile(cid, prompt.request_id), state)
         if receipt.conversation_id != cid or receipt.request_id != prompt.request_id:
             return self._pause(state, owner, "Mismatched reconciliation")
         submitted = receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
         if submitted:
             if receipt.failure and not receipt.failure.retryable:
                 raise ProviderError(receipt.failure)
-            receipt = await self._io(self.conversation.submit(cid, prompt), state, submitting=True)
+            attempts = state.submission_attempts or max(
+                state.reconciliations,
+                1
+                if state.receipt and state.receipt.certainty == SubmissionCertainty.UNCERTAIN
+                else 0,
+            )
+            # A confirmed non-submission may still carry a provider retry restriction.
+            # Persist it once per receipt so the same hint does not restart the delay.
+            retry_after = receipt.failure.retry_after_seconds if receipt.failure else None
+            if attempts >= state.retries.reconciliation:
+                return self._commit(
+                    state,
+                    owner,
+                    "submission.paused",
+                    receipt=receipt,
+                    control=Control.PAUSED,
+                    retry_at=(
+                        self._retry_time(state, attempts, retry_after)
+                        if retry_after and state.receipt != receipt
+                        else state.retry_at
+                    ),
+                    diagnostic="Submission attempt budget exhausted",
+                )
+            if retry_after and (state.receipt != receipt or state.retry_at is None):
+                return self._commit(
+                    state,
+                    owner,
+                    "submission.deferred",
+                    receipt=receipt,
+                    control=(
+                        Control.PAUSED
+                        if retry_after > state.retries.retry_max_seconds
+                        else Control.ACTIVE
+                    ),
+                    retry_at=self._retry_time(state, state.submission_attempts + 1, retry_after),
+                    diagnostic="Provider requested a submission retry delay",
+                )
+            # Persist before I/O, including when the acknowledgement may be lost.
+            state = self._commit(
+                state,
+                owner,
+                "submission.attempt",
+                submission_attempts=attempts + 1,
+                receipt=None,
+                retry_at=None,
+                diagnostic="Submitting persisted request",
+            )
+            try:
+                receipt = await self._io(
+                    self.conversation.submit(cid, prompt), state, submitting=True
+                )
+            except ProviderError as exc:
+                if exc.failure.submission != SubmissionCertainty.UNCERTAIN:
+                    raise
+                receipt = SubmissionReceipt(
+                    conversation_id=cid,
+                    request_id=prompt.request_id,
+                    certainty=SubmissionCertainty.UNCERTAIN,
+                    failure=exc.failure,
+                )
         if receipt.conversation_id != cid or receipt.request_id != prompt.request_id:
             return self._pause(state, owner, "Mismatched submission receipt")
         if receipt.certainty == SubmissionCertainty.ACCEPTED:
@@ -561,7 +632,29 @@ class Engine:
                 retry_at=None,
             )
         if receipt.failure and receipt.certainty == SubmissionCertainty.NOT_SUBMITTED:
-            raise ProviderError(receipt.failure)
+            if not receipt.failure.retryable:
+                return self._commit(
+                    state,
+                    owner,
+                    "submission.paused",
+                    receipt=receipt,
+                    control=Control.PAUSED,
+                    diagnostic="Submission rejected by provider",
+                )
+            retry_after = receipt.failure.retry_after_seconds
+            return self._commit(
+                state,
+                owner,
+                "submission.deferred",
+                receipt=receipt,
+                control=(
+                    Control.PAUSED
+                    if retry_after is not None and retry_after > state.retries.retry_max_seconds
+                    else Control.ACTIVE
+                ),
+                retry_at=self._retry_time(state, state.submission_attempts, retry_after),
+                diagnostic="Submission rejected; retry requires reconciliation",
+            )
         if receipt.failure and not receipt.failure.retryable:
             return self._commit(
                 state,
@@ -666,6 +759,7 @@ class Engine:
                 receipt=None,
                 corrections=state.corrections + 1,
                 reconciliations=0,
+                submission_attempts=0,
                 generation_deadline=None,
                 retry_at=None,
             )
