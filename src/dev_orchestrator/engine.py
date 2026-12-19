@@ -244,6 +244,33 @@ class Engine:
                 self.store.release(state.product, owner)
         return state
 
+    def retry_correction(self, execution_id: str, *, reason: str) -> EngineState:
+        """Operator recovery after fixing a correction integration. Retain the response."""
+        if not reason.strip():
+            raise ValueError("A correction recovery reason is required")
+        state = self.store.load(execution_id)
+        owner = str(uuid4())
+        self.store.acquire(state.product, owner, state.retries.lease_seconds)
+        try:
+            state = self.store.load(execution_id)
+            if (
+                state.control != Control.PAUSED
+                or state.phase != Phase.GENERATING
+                or state.diagnostic != "Response correction budget exhausted"
+                or not state.prompt
+            ):
+                raise ValueError("Execution is not paused at the correction boundary")
+            return self._commit(
+                state,
+                owner,
+                "correction.reopened",
+                control=Control.ACTIVE,
+                corrections=0,
+                diagnostic=f"Correction recovery: {reason[:300]}",
+            )
+        finally:
+            self.store.release(state.product, owner)
+
     def stop(self, execution_id: str) -> EngineState:
         return self.control(execution_id, Control.STOPPED)
 
@@ -1148,11 +1175,41 @@ class Engine:
             )
         deps = list(dict.fromkeys(deps))
         if deps:
-            previous = {r.dependency for r in state.results}
-            if any(dep in previous for dep in report.github_dependencies):
-                return self._pause(
-                    state, owner, "Repeated dependency requires a new execution identity"
-                )
+            previous = {r.dependency: r for r in state.results}
+            refreshed = []
+            for dep in deps:
+                prior = previous.get(dep)
+                if prior:
+                    # Remediation may reuse a PR selector. Establish the new head
+                    # independently and pin it before registering another wait.
+                    if not (
+                        isinstance(dep, PullRequestChecks)
+                        and state.next_event == EventKind.CI_FAILED.value
+                        and prior.verification.outcome in FAILURE
+                        and prior.observation.pull_request
+                    ):
+                        return self._pause(
+                            state, owner, "Repeated dependency requires a new execution identity"
+                        )
+                    observation = await self._io(self.github.observe(dep), state)
+                    await self._verified(
+                        dep, observation, state.retries.observation_max_age_seconds
+                    )
+                    pr = observation.pull_request
+                    if (
+                        not pr
+                        or pr.state != PullRequestState.OPEN
+                        or not pr.head_sha
+                        or pr.head_sha == prior.observation.pull_request.head_sha
+                    ):
+                        return self._pause(
+                            state, owner, "Remediation requires a verified new PR head"
+                        )
+                    dep = dep.model_copy(update={"head_sha": pr.head_sha})
+                    if dep in previous:
+                        return self._pause(state, owner, "Remediation head was already observed")
+                refreshed.append(dep)
+            deps = list(dict.fromkeys(refreshed))
             cycles = state.stagnant_cycles + int(bool(report.github_dependencies))
             if cycles >= state.retries.no_progress:
                 return self._pause(

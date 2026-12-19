@@ -1,0 +1,142 @@
+import asyncio
+import sys
+import types
+
+import pytest
+
+from dev_orchestrator.contracts.v1 import (
+    ConversationReference,
+    Prompt,
+    ProviderError,
+    RequestResolutionStatus,
+    ResponseStatus,
+    SubmissionCertainty,
+)
+from dev_orchestrator.providers.textgenhub import TextGenHubProvider
+
+
+class TransportError(RuntimeError):
+    def __init__(self, state, message):
+        super().__init__(message)
+        self.state = state
+
+
+class Transport:
+    calls = 0
+    states = {}
+
+    def __init__(self, handle, *, session):
+        self.handle = handle
+
+    @classmethod
+    def create(cls, *, session):
+        return cls("handle", session=session)
+
+    @classmethod
+    def attach(cls, address, *, session):
+        return cls("attached", session=session)
+
+    def submit(self, text, request_id):
+        type(self).calls += 1
+        self.states[request_id] = "generating"
+        raise TransportError("submission_outcome_uncertain", "lost acknowledgement")
+
+    def status(self, request_id):
+        return {"state": self.states[request_id]}
+
+    def reconcile(self, request_id):
+        return self.status(request_id)
+
+    def retrieve(self, request_id):
+        return "raw response"
+
+
+@pytest.fixture
+def provider(tmp_path, monkeypatch):
+    module = types.ModuleType("textgenhub.webui.chatgpt")
+    module.Conversation = Transport
+    module.ConversationError = TransportError
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    Transport.calls = 0
+    Transport.states = {}
+    return TextGenHubProvider(tmp_path / "transport.sqlite", session=4)
+
+
+def test_durable_submission_reconciliation(provider):
+    async def scenario():
+        conversation = await provider.open(session_key="run:1")
+        reopened = TextGenHubProvider(provider.database, session=4)
+        assert await reopened.open(session_key="run:1") == conversation
+        prompt = Prompt(request_id="r1", objective_id="O1", milestone_id="M1", text="Work")
+        receipt = await reopened.reconcile(conversation.conversation_id, "r1")
+        assert receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
+        with pytest.raises(Exception) as exc:
+            await provider.submit(conversation.conversation_id, prompt)
+        assert exc.value.failure.submission == SubmissionCertainty.UNCERTAIN
+        receipt = await reopened.submit(conversation.conversation_id, prompt)
+        assert receipt.certainty == SubmissionCertainty.ACCEPTED
+        assert Transport.calls == 1
+        Transport.states["r1"] = "completed"
+        response = await reopened.retrieve(conversation.conversation_id, "r1")
+        assert response.status == ResponseStatus.COMPLETED
+        assert response.text == "raw response"
+        resolution = await reopened.resolve_request(conversation.conversation_id, "r1")
+        assert resolution.status == RequestResolutionStatus.COMPLETED
+
+    asyncio.run(scenario())
+
+
+def test_attach_rejects_foreign_or_conflicting_identity(provider):
+    async def scenario():
+        with pytest.raises(ValueError):
+            await provider.attach(ConversationReference(url="https://example.com/c/test"))
+        with pytest.raises(ValueError):
+            await provider.attach(
+                ConversationReference(
+                    conversation_id="11111111-1111-1111-1111-111111111111",
+                    url="https://chatgpt.com/c/22222222-2222-2222-2222-222222222222",
+                )
+            )
+        result = await provider.attach(
+            ConversationReference(url="https://chatgpt.com/c/11111111-1111-1111-1111-111111111111")
+        )
+        assert result.conversation_id == "attached"
+
+    asyncio.run(scenario())
+
+
+def test_attach_by_id_is_stable_across_restart(provider):
+    async def scenario():
+        identity = "11111111-1111-1111-1111-111111111111"
+        attached = await provider.attach(ConversationReference(conversation_id=identity))
+        reopened = TextGenHubProvider(provider.database, session=4)
+        assert attached.conversation_id == identity
+        assert await reopened.attach(ConversationReference(conversation_id=identity)) == attached
+        assert reopened._client(identity).handle == "attached"
+
+    asyncio.run(scenario())
+
+
+def test_unverified_turn_is_never_replayed(provider, monkeypatch):
+    async def scenario():
+        conversation = await provider.open(session_key="run:1")
+        prompt = Prompt(request_id="r1", objective_id="O1", milestone_id="M1", text="Work")
+        with pytest.raises(ProviderError):
+            await provider.submit(conversation.conversation_id, prompt)
+        monkeypatch.setattr(
+            Transport,
+            "status",
+            lambda self, rid: {
+                "state": "submission_outcome_uncertain",
+                "reason": "turn_not_verified",
+            },
+        )
+        with pytest.raises(ProviderError) as exc:
+            await provider.retrieve(conversation.conversation_id, "r1")
+        assert exc.value.failure.code == "conflict"
+        assert (
+            await provider.resolve_request(conversation.conversation_id, "r1")
+        ).status == "unknown"
+        assert Transport.calls == 1
+
+    asyncio.run(scenario())
