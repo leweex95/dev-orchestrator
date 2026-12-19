@@ -1,0 +1,135 @@
+{
+  "schema_version": "1.0",
+  "product": "dev-orchestrator",
+  "revision": 0,
+  "objectives": [
+    {
+      "objective_id": "O1",
+      "title": "Autonomous development orchestration",
+      "outcome": "Coordinate long-running development conversations and independent CI observations."
+    }
+  ],
+  "milestones": [
+    {
+      "milestone_id": "D0",
+      "objective_id": "O1",
+      "title": "Project foundation",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D0-exit",
+          "description": "Package, contracts, fakes, CI and documentation are verified."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D1",
+      "objective_id": "O1",
+      "title": "Agent communication",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D1-exit",
+          "description": "Session recovery, idempotent submission and polling work through the transport."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D2",
+      "objective_id": "O1",
+      "title": "GitHub monitoring",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D2-exit",
+          "description": "PR head and checks are normalized independently of conversation I/O."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D3",
+      "objective_id": "O1",
+      "title": "Orchestration and persistence",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D3-exit",
+          "description": "Event routing, state revisions and durable storage survive restart."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D4",
+      "objective_id": "O1",
+      "title": "Autonomous follow-up policy",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D4-exit",
+          "description": "Independent observations drive bounded follow-ups and terminal decisions."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D5",
+      "objective_id": "O1",
+      "title": "Recovery and reconciliation",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D5-exit",
+          "description": "Partial writes and restarts recover without duplicate prompt submission."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D6",
+      "objective_id": "O1",
+      "title": "Operational hardening",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D6-exit",
+          "description": "End-to-end tests cover cancellation, retries and observability."
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "D1-1",
+      "milestone_id": "D1",
+      "title": "Implement the TextGenHub conversational adapter",
+      "status": "todo",
+      "acceptance_criteria": []
+    },
+    {
+      "task_id": "D2-1",
+      "milestone_id": "D2",
+      "title": "Implement GitHub observation",
+      "status": "todo",
+      "acceptance_criteria": []
+    },
+    {
+      "task_id": "D3-1",
+      "milestone_id": "D3",
+      "title": "Implement the coordination and persistence interfaces",
+      "status": "todo",
+      "acceptance_criteria": []
+    },
+    {
+      "task_id": "D4-1",
+      "milestone_id": "D4",
+      "title": "Implement follow-up and termination policy",
+      "status": "todo",
+      "acceptance_criteria": []
+    },
+    {
+      "task_id": "D5-1",
+      "milestone_id": "D5",
+      "title": "Implement recovery and reconciliation",
+      "status": "todo",
+      "acceptance_criteria": []
+    },
+    {
+      "task_id": "D6-1",
+      "milestone_id": "D6",
+      "title": "Add operational controls and end-to-end verification",
+      "status": "todo",
+      "acceptance_criteria": []
+    }
+  ]
+}

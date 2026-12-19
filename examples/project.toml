@@ -1,0 +1,11 @@
+schema_version = "1.0"
+project = "example"
+state_path = ".orchestrator/state.json"
+
+[target]
+repository = "example/example"
+pull_request = 1
+
+[polling]
+github_seconds = 30
+conversation_seconds = 5

@@ -1,0 +1,82 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "checkpoint_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Checkpoint Id",
+      "type": "string"
+    },
+    "completed_task_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Completed Task Ids",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "execution_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Execution Id",
+      "type": "string"
+    },
+    "next_steps": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Next Steps",
+      "type": "array"
+    },
+    "roadmap_revision": {
+      "minimum": 0,
+      "title": "Roadmap Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "state_revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "State Revision",
+      "type": "integer"
+    },
+    "summary": {
+      "minLength": 1,
+      "title": "Summary",
+      "type": "string"
+    }
+  },
+  "required": [
+    "checkpoint_id",
+    "execution_id",
+    "roadmap_revision",
+    "created_at",
+    "summary"
+  ],
+  "title": "ExecutionCheckpoint",
+  "type": "object"
+}

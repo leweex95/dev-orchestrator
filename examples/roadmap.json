@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "product": "dev-orchestrator",
+  "revision": 0,
+  "objectives": [
+    {
+      "objective_id": "O1",
+      "title": "Autonomous development",
+      "outcome": "Coordinate development conversations and CI observations."
+    }
+  ],
+  "milestones": [
+    {
+      "milestone_id": "D1",
+      "objective_id": "O1",
+      "title": "Conversational adapter",
+      "acceptance_criteria": []
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "D1-1",
+      "milestone_id": "D1",
+      "title": "Implement session recovery through the transport",
+      "status": "todo",
+      "acceptance_criteria": []
+    }
+  ]
+}
