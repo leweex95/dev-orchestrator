@@ -16,6 +16,7 @@ from dev_orchestrator.contracts.github_v1 import (
     WorkflowRun,
 )
 from dev_orchestrator.contracts.github_v1 import CheckStatus as S
+from dev_orchestrator.contracts.v1 import FailureCode, ProviderError
 from dev_orchestrator.github_monitor import (
     CommandResult,
     GitHubAPIError,
@@ -56,6 +57,7 @@ class FixtureGitHub:
             "base": {"sha": OTHER, "ref": "main", "repo": {"full_name": "owner/repo"}},
         }
         self.required = ["test"]
+        self.protected = True
         self.protection_checks = []
         self.rules = []
         self.checks = []
@@ -133,7 +135,7 @@ class FixtureGitHub:
                 self.pr["head"]["sha"] = OTHER
             body = self.pr
         elif path == "branches/main":
-            body = {"protected": True}
+            body = {"protected": self.protected}
         elif path == "rules/branches/main":
             body = self.rules
         elif path == "branches/main/protection":
@@ -413,7 +415,7 @@ def test_rate_limit_and_exponential_retry(github):
         sleeps.append(seconds)
 
     github.failures = [
-        CommandResult(1, "HTTP/2.0 429 Too Many Requests\nRetry-After: 0\n\n{}"),
+        CommandResult(1, "HTTP/2.0 503 Unavailable\n\n{}"),
         CommandResult(1, "HTTP/2.0 503 Unavailable\n\n{}"),
     ]
     api = GitHubREST(GitHubMonitorConfig(retries=2, backoff_seconds=1), github.runner, sleep)
@@ -425,8 +427,260 @@ def test_rate_limit_and_exponential_retry(github):
         run(api.get("repos/owner/repo/pulls/7"))
     assert error.value.error.code == GitHubErrorCode.RATE_LIMIT
     assert error.value.error.retry_after_seconds == 5
-    run(api.get("repos/owner/repo/pulls/7"))
-    assert sleeps[-1] > 4
+    with pytest.raises(GitHubAPIError) as cooldown:
+        run(api.get("repos/owner/repo/pulls/7"))
+    assert cooldown.value.error.retry_after_seconds > 4
+
+
+def test_operator_checks_for_unprotected_and_auto_registered_pr(github, monitor):
+    github.protected = False
+    github.checks = [github.check("ci")]
+    assert outcome(monitor) == S.MISSING
+    monitor.api.config = GitHubMonitorConfig(
+        retries=0, check_creation_grace_seconds=0, required_pr_checks={"OWNER/repo": ("ci",)}
+    )
+    assert outcome(monitor) == S.SUCCESS
+    assert not any(path.endswith("/protection") for path in github.calls)
+    github.checks = [github.check("ci", conclusion="failure")]
+    assert outcome(monitor) == S.FAILURE
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "retry"),
+    [
+        (401, FailureCode.AUTHENTICATION, False),
+        (404, FailureCode.NOT_FOUND, False),
+        (503, FailureCode.UNAVAILABLE, True),
+    ],
+)
+def test_provider_propagates_errors(github, monitor, status, code, retry):
+    github.failures = [CommandResult(1, f"HTTP/2.0 {status} Error\n\n{{}}")]
+    with pytest.raises(ProviderError) as exc:
+        run(monitor.observe(PR))
+    assert exc.value.failure.code == code
+    assert exc.value.failure.retryable is retry
+
+
+def test_provider_propagates_rate_limit_without_waiting(github, monitor):
+    github.failures = [CommandResult(1, "HTTP/2.0 429 Limited\nRetry-After: 90\n\n{}")]
+    with pytest.raises(ProviderError) as exc:
+        run(monitor.observe(PR))
+    assert exc.value.failure.code == FailureCode.RATE_LIMITED
+    assert exc.value.failure.retry_after_seconds == 90
+    assert len(github.calls) == 1
+
+
+def test_job_observation_includes_verified_workflow(github, monitor):
+    github.add_run()
+    github.add_job()
+    dep = dependency_from_url("https://github.com/owner/repo/actions/runs/12/job/13")
+    observation = run(monitor.observe(dep))
+    assert observation.runs[0].workflow_id == 4
+    assert observation.runs[0].execution == observation.jobs[0].execution
+    incomplete = observation.model_copy(update={"runs": ()})
+    assert DeterministicGitHubVerifier().verify(dep, incomplete).outcome == S.UNCERTAIN
+
+
+@pytest.mark.parametrize("suffix", ["", "/job/13"])
+def test_url_workflows_progress_through_engine(tmp_path, github, monitor, suffix):
+    from test_engine import ScriptConversation, planning, report, until, waiting
+
+    from dev_orchestrator.agent import AgentServices
+    from dev_orchestrator.contracts.v1 import AgentState
+    from dev_orchestrator.contracts.work_v1 import AcceptanceEvidence, EvidenceResult
+    from dev_orchestrator.engine import Engine
+    from dev_orchestrator.engine_models import AuthorizationPolicy, EvidenceRule, Phase
+    from dev_orchestrator.providers.fakes import ScriptedReply
+    from dev_orchestrator.storage import SQLiteStore
+
+    url = "https://github.com/owner/repo/actions/runs/12" + suffix
+    dep = dependency_from_url(url)
+    github.add_run()
+    github.add_job()
+    evidence = AcceptanceEvidence(
+        evidence_id="E1",
+        criterion_id="C1",
+        source=url,
+        head_sha=SHA,
+        result=EvidenceResult.PASSED,
+        observed_at=run(monitor.observe(dep)).observed_at,
+    )
+    conversation = ScriptConversation(
+        [
+            waiting(dep),
+            lambda p: ScriptedReply(
+                report=report(
+                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                )
+            ),
+        ]
+    )
+    services = AgentServices()
+    engine = Engine(
+        SQLiteStore(tmp_path / "url.db"),
+        conversation,
+        monitor,
+        DeterministicGitHubVerifier(),
+        services,
+        services,
+    )
+    engine.initialize(
+        "E",
+        planning(),
+        policy=AuthorizationPolicy(
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), workflow_ids=(4,))}
+        ),
+    )
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        verified = await engine.tick("E")
+        assert verified.event_verification.dependency.head_sha == SHA
+        assert verified.event_verification.dependency.attempt == 1
+        assert verified.results[0].observation.runs[0].execution.head_sha == SHA
+        await until(engine, lambda s: s.phase == Phase.COMPLETE)
+        assert engine.store.evidence("E") == (evidence,)
+        assert len(conversation.submissions) == 2
+
+    run(scenario())
+
+
+def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monitor):
+    from test_engine import ScriptConversation, planning, report, until
+
+    from dev_orchestrator.agent import AgentServices
+    from dev_orchestrator.contracts.v1 import (
+        AgentState,
+        OutcomeActions,
+        ReferencedPullRequest,
+    )
+    from dev_orchestrator.contracts.work_v1 import AcceptanceEvidence, EvidenceResult
+    from dev_orchestrator.engine import Engine
+    from dev_orchestrator.engine_models import AuthorizationPolicy, EvidenceRule, Phase
+    from dev_orchestrator.providers.fakes import ScriptedReply
+    from dev_orchestrator.storage import SQLiteStore
+
+    def pr_reply(p, sha):
+        return ScriptedReply(
+            report=report(
+                p,
+                AgentState.WAITING,
+                pull_requests=(
+                    ReferencedPullRequest(
+                        repository="owner/repo",
+                        number=7,
+                        url="https://github.com/owner/repo/pull/7",
+                        head_sha=sha,
+                    ),
+                ),
+                outcome_actions=OutcomeActions(
+                    success="Review", failure="Fix", cancelled="Assess", timed_out="Assess"
+                ),
+            )
+        )
+
+    evidence = AcceptanceEvidence(
+        evidence_id="E1",
+        criterion_id="C1",
+        source="https://github.com/owner/repo/pull/7",
+        head_sha=MERGE,
+        result=EvidenceResult.PASSED,
+        observed_at=run(monitor.observe(PR)).observed_at,
+    )
+    conversation = ScriptConversation(
+        [
+            lambda p: pr_reply(p, SHA),
+            lambda p: pr_reply(p, OTHER),
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+            lambda p: ScriptedReply(
+                report=report(
+                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                )
+            ),
+        ]
+    )
+    monitor.api.config = GitHubMonitorConfig(
+        retries=0, check_creation_grace_seconds=0, required_pr_checks={"owner/repo": ("ci",)}
+    )
+    github.protected = False
+    github.required = []
+    github.checks = [github.check("ci", conclusion="failure")]
+    services = AgentServices()
+    engine = Engine(
+        SQLiteStore(tmp_path / "lifecycle.db"),
+        conversation,
+        monitor,
+        DeterministicGitHubVerifier(),
+        services,
+        services,
+    )
+    engine.initialize(
+        "E",
+        planning(),
+        policy=AuthorizationPolicy(
+            merge=True,
+            post_merge_workflows=(4,),
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), workflow_ids=(4,))},
+        ),
+    )
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        failed = await engine.tick("E")
+        assert failed.next_event == "ci_failed"
+        github.pr["head"]["sha"] = OTHER
+        github.checks = [github.check("ci", sha=OTHER)]
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        succeeded = await engine.tick("E")
+        assert succeeded.next_event == "ci_succeeded"
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        assert (await engine.tick("E")).phase == Phase.MONITORING
+        github.pr.update(merged=True, state="closed", merge_commit_sha=MERGE)
+        github.checks = []
+        github.workflow_runs = [github.add_run(sha=MERGE)]
+        verified = await until(engine, lambda s: s.next_event == "post_merge_succeeded")
+        assert any(isinstance(r.dependency, PostMergeValidation) for r in verified.results)
+        await until(engine, lambda s: s.phase == Phase.COMPLETE)
+        assert engine.store.evidence("E") == (evidence,)
+        assert len(conversation.submissions) == 4
+        assert "verified CI failure" in conversation.submissions[1].text
+        assert "Review the PR" in conversation.submissions[2].text
+        assert "post-merge results" in conversation.submissions[3].text
+
+    run(scenario())
+
+
+def test_engine_persists_rate_limit_delay(tmp_path, github, monitor):
+    from test_engine import ScriptConversation, planning, until, waiting
+
+    from dev_orchestrator.agent import AgentServices
+    from dev_orchestrator.engine import Engine
+    from dev_orchestrator.engine_models import Phase, RetryPolicy
+    from dev_orchestrator.storage import SQLiteStore
+
+    services = AgentServices()
+    store = SQLiteStore(tmp_path / "rate.db")
+    engine = Engine(
+        store,
+        ScriptConversation([waiting(PR)]),
+        monitor,
+        DeterministicGitHubVerifier(),
+        services,
+        services,
+    )
+    engine.initialize("E", planning(), retries=RetryPolicy(retry_max_seconds=120))
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        github.failures = [CommandResult(1, "HTTP/2.0 429 Limited\nRetry-After: 90\n\n{}")]
+        state = await engine.tick("E")
+        assert state.retry_at and (state.retry_at - engine.now()).total_seconds() > 80
+        count = len(github.calls)
+        assert (await engine.tick("E")).retry_at == state.retry_at
+        assert len(github.calls) == count
+        assert SQLiteStore(tmp_path / "rate.db").load("E").retry_at == state.retry_at
+
+    run(scenario())
 
 
 @pytest.mark.parametrize(

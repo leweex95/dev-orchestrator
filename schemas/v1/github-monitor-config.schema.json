@@ -38,6 +38,20 @@
       "title": "Request Timeout Seconds",
       "type": "number"
     },
+    "required_pr_checks": {
+      "patternProperties": {
+        "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Required Pr Checks",
+      "type": "object"
+    },
     "retries": {
       "default": 3,
       "maximum": 10,

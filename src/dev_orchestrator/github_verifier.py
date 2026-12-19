@@ -125,6 +125,11 @@ class DeterministicGitHubVerifier:
             if len(items) != 1:
                 reasons.append("ambiguous_execution")
                 return result(CheckStatus.UNCERTAIN)
+            if isinstance(dependency, WorkflowJob) and (
+                len(observation.runs) != 1 or observation.runs[0].execution != items[0].execution
+            ):
+                reasons.append("missing_or_mismatched_workflow_run")
+                return result(CheckStatus.UNCERTAIN)
             statuses.append(items[0].status)
         outcome = combine(statuses)
         if not statuses:

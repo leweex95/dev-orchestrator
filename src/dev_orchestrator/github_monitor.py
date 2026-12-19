@@ -15,7 +15,7 @@ from urllib.parse import quote, urlsplit
 
 from pydantic import Field
 
-from .contracts.base_v1 import Contract, Versioned, utc_now
+from .contracts.base_v1 import Contract, Identifier, Repository, Versioned, utc_now
 from .contracts.github_v1 import (
     Check,
     CheckStatus,
@@ -33,7 +33,13 @@ from .contracts.github_v1 import (
     WorkflowRun,
     WorkflowRunObservation,
 )
-from .contracts.v1 import GitHubObserved, OrchestrationEvent
+from .contracts.v1 import (
+    FailureCode,
+    GitHubObserved,
+    OrchestrationEvent,
+    ProviderError,
+    ProviderFailure,
+)
 from .contracts.verification import GitHubVerification
 from .github_verifier import DeterministicGitHubVerifier
 
@@ -62,6 +68,7 @@ class GitHubMonitorConfig(Contract):
     request_timeout_seconds: Annotated[float, Field(gt=0)] = 30
     max_pages: Annotated[int, Field(ge=1, le=100)] = 20
     check_creation_grace_seconds: Annotated[float, Field(ge=0)] = 120
+    required_pr_checks: dict[Repository, tuple[Identifier, ...]] = Field(default_factory=dict)
 
 
 class GitHubHealth(Versioned):
@@ -179,7 +186,14 @@ class GitHubREST:
         for attempt in range(self.config.retries + 1):
             remaining = self._not_before - time.monotonic()
             if remaining > 0:
-                await self.sleep(remaining)
+                raise GitHubAPIError(
+                    GitHubError(
+                        code=GitHubErrorCode.RATE_LIMIT,
+                        message="GitHub rate limit cooldown",
+                        retryable=True,
+                        retry_after_seconds=remaining,
+                    )
+                )
             try:
                 response = await self.runner(
                     [
@@ -213,9 +227,8 @@ class GitHubREST:
                     )
                 )
                 if limited:
-                    delay = self._rate_delay(headers)
-                    if delay:
-                        self._not_before = max(self._not_before, time.monotonic() + delay)
+                    delay = self._rate_delay(headers) or self.config.backoff_seconds
+                    self._not_before = max(self._not_before, time.monotonic() + delay)
                     error = GitHubError(
                         code=GitHubErrorCode.RATE_LIMIT,
                         message="GitHub rate limit",
@@ -255,6 +268,9 @@ class GitHubREST:
                     code=GitHubErrorCode.INVALID_RESPONSE, message="Invalid GitHub response"
                 )
             if not error.retryable or attempt == self.config.retries:
+                raise GitHubAPIError(error)
+            if error.code == GitHubErrorCode.RATE_LIMIT:
+                # The coordinator persists this restriction before attempting another poll.
                 raise GitHubAPIError(error)
             delay = min(self.config.max_backoff_seconds, self.config.backoff_seconds * 2**attempt)
             # Server rate-limit delays are a lower bound, even above the local backoff cap.
@@ -354,7 +370,26 @@ class ReadOnlyGitHubMonitor:
         )
 
     async def observe(self, dependency: GitHubDependency) -> GitHubObservation:
-        return (await self.inspect(dependency)).observation
+        result = await self.inspect(dependency)
+        if result.health.error:
+            error = result.health.error
+            code = {
+                GitHubErrorCode.AUTHENTICATION: FailureCode.AUTHENTICATION,
+                GitHubErrorCode.FORBIDDEN: FailureCode.AUTHENTICATION,
+                GitHubErrorCode.RATE_LIMIT: FailureCode.RATE_LIMITED,
+                GitHubErrorCode.NOT_FOUND: FailureCode.NOT_FOUND,
+                GitHubErrorCode.INVALID_RESPONSE: FailureCode.INVALID_RESPONSE,
+                GitHubErrorCode.TRANSPORT: FailureCode.UNAVAILABLE,
+            }[error.code]
+            raise ProviderError(
+                ProviderFailure(
+                    code=code,
+                    message=error.message,
+                    retryable=error.retryable,
+                    retry_after_seconds=error.retry_after_seconds,
+                )
+            )
+        return result.observation
 
     @staticmethod
     def _unknown(dependency: GitHubDependency, detail: str) -> GitHubObservation:
@@ -421,6 +456,10 @@ class ReadOnlyGitHubMonitor:
         if isinstance(dep, PullRequestChecks):
             branch = quote(data["base"]["ref"], safe="")
             required = await self._required(root, branch)
+            for configured_repo, names in self.api.config.required_pr_checks.items():
+                if configured_repo.casefold() == repo.casefold():
+                    for name in names:
+                        required.setdefault(name, set())
         for name in dep.required_checks:
             required.setdefault(name, set())
         pr = PullRequestObservation(
@@ -553,10 +592,6 @@ class ReadOnlyGitHubMonitor:
                         status = CheckStatus.UNCERTAIN
                 except (ValueError, KeyError):
                     status = CheckStatus.UNCERTAIN
-                except GitHubAPIError:
-                    if name in required:
-                        raise
-                    status = CheckStatus.UNCERTAIN
             allowed = required.get(name)
             is_required = name in required
             if allowed and app not in allowed:
@@ -652,8 +687,11 @@ class ReadOnlyGitHubMonitor:
         root = f"repos/{dep.repository}"
         if isinstance(dep, WorkflowJob):
             job = await self._job(root, dep.repository, dep)
+            run = await self._run(root, dep.repository, dep.run_id)
+            if run.execution != job.execution:
+                raise ValueError("workflow reran during job observation")
             return GitHubObservation(
-                dependency=dep, observed_at=utc_now(), outcome=job.status, jobs=(job,)
+                dependency=dep, observed_at=utc_now(), outcome=job.status, jobs=(job,), runs=(run,)
             )
         run = await self._run(root, dep.repository, dep.run_id)
         if (dep.attempt and dep.attempt != run.execution.attempt) or (

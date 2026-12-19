@@ -249,9 +249,9 @@ class AgentServices:
         if report.state == AgentState.FAILED and report.next_action != NextAction.BLOCKED:
             raise ValueError("failed responses must stop for review")
         if report.state == AgentState.WAITING and (
-            not report.github_dependencies or not report.outcome_actions
+            not (report.github_dependencies or report.pull_requests) or not report.outcome_actions
         ):
-            raise ValueError("waiting requires dependencies and outcome actions")
+            raise ValueError("waiting requires dependencies or PRs, and outcome actions")
         if report.state in (AgentState.BLOCKED, AgentState.FAILED) and not report.blockers:
             raise ValueError("blocked or failed responses require blockers")
         if report.state == AgentState.COMPLETE and not report.milestone_completion_claim:

@@ -1116,8 +1116,14 @@ class Engine:
             if not sha:
                 raise ValueError("PR outcome has no head identity")
             dep = dep.model_copy(update={"head_sha": sha})
-        if isinstance(dep, (WorkflowRun, WorkflowJob)) and not dep.head_sha:
-            raise ValueError("Workflow outcome requires a pinned head SHA")
+        if isinstance(dep, (WorkflowRun, WorkflowJob)):
+            executions = observation.runs if isinstance(dep, WorkflowRun) else observation.jobs
+            if len(executions) != 1:
+                raise ValueError("Workflow outcome requires one verified execution")
+            identity = executions[0].execution
+            dep = dep.model_copy(
+                update={"head_sha": identity.head_sha, "attempt": identity.attempt}
+            )
         if isinstance(dep, PostMergeValidation):
             sha = observation.pull_request.merge_commit if observation.pull_request else None
             if not sha:

@@ -61,11 +61,26 @@ can also be constructed directly with `PullRequestChecks`, `WorkflowRun`,
 canonical HTTPS PR, run and run/job URLs. Post-merge validation is constructed
 explicitly with the PR target and required workflow IDs or check names.
 
+For repositories without branch protection, configure `required_pr_checks`
+by repository name. These names are combined with explicit selectors and
+branch requirements, including for PRs automatically registered by D3.
+Without any required names, verification returns missing and D3 eventually
+pauses for operator intervention. No optional check is implicitly trusted.
+Workflow-job observations include the independently fetched run and its
+workflow ID, execution attempt and head SHA.
+The response validator accepts a PR reference with outcome actions as a
+waiting response. D3 registers the PR checks automatically. URL-derived
+workflow selectors are pinned to the observed commit and attempt for routing.
+
 `inspect` returns the observation, verification and machine-readable health.
 The observation includes direct check/run/job links where GitHub supplies them;
 failed run observations include job names, links and failed step summaries.
 Errors distinguish authentication, access denial, missing resources, rate
-limits, invalid responses and transport failures. The `github-*` schemas
+limits, invalid responses and transport failures. `inspect` returns health
+details. The `GitHubProvider.observe` entry point raises `ProviderError`
+with retryability and retry-after information for D3's durable recovery.
+Rate limits return immediately so the coordinator can persist the delay.
+The `github-*` schemas
 export the public models with `dev-orchestrator schema --output schemas/v1`.
 The configuration model can be loaded from JSON, such as
 [`examples/github-monitor.json`](../examples/github-monitor.json).
