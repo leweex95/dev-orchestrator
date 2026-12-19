@@ -28,3 +28,5 @@ D3 starts or resumes an execution from persisted state. It submits a correlated 
 Persist the pending prompt and submission receipt. Reconcile uncertain delivery before any resubmission. A changed head or workflow attempt invalidates evidence tied to an earlier identity. Missing and uncertain outcomes require an explicit policy decision. D3 defines durable transitions and recovery across separate event, state and planning writes.
 
 D4 implements compaction and rollover using the bounded package and checkpoint contracts. D5 supplies the production conversational transport. D6 qualifies unattended multi-project operation. D0 does not implement these production services.
+
+D3 is implemented in [core engine](core-engine.md). The coordinator adapter exposes the shared D0 boundary. D2 verification is injected; the offline example uses a fixture verifier. D4–D6 remain future work.

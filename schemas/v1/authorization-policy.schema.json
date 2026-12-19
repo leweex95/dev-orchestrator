@@ -1,0 +1,64 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "criterion_sources": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "propertyNames": {
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "title": "Criterion Sources",
+      "type": "object"
+    },
+    "deploy": {
+      "default": false,
+      "title": "Deploy",
+      "type": "boolean"
+    },
+    "destructive": {
+      "default": false,
+      "title": "Destructive",
+      "type": "boolean"
+    },
+    "expenditure": {
+      "default": false,
+      "title": "Expenditure",
+      "type": "boolean"
+    },
+    "merge": {
+      "default": false,
+      "title": "Merge",
+      "type": "boolean"
+    },
+    "post_merge_checks": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Post Merge Checks",
+      "type": "array"
+    },
+    "post_merge_workflows": {
+      "default": [],
+      "items": {
+        "type": "integer"
+      },
+      "title": "Post Merge Workflows",
+      "type": "array"
+    },
+    "scope_changes": {
+      "default": false,
+      "title": "Scope Changes",
+      "type": "boolean"
+    }
+  },
+  "title": "AuthorizationPolicy",
+  "type": "object"
+}

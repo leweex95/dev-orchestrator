@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "product": "offline-demo",
+  "objectives": [
+    {"objective_id": "O1", "title": "Ship a feature", "outcome": "Deliver a verified feature",
+     "constraints": ["Offline demonstration"]}
+  ],
+  "milestones": [
+    {"milestone_id": "M1", "objective_id": "O1", "title": "Feature",
+     "acceptance_criteria": [{"criterion_id": "C1", "description": "Fixture CI passes"}]}
+  ],
+  "tasks": [
+    {"task_id": "T1", "objective_id": "O1", "milestone_id": "M1", "title": "Implement feature",
+     "priority": "high", "rationale": "Deliver the feature", "criterion_ids": ["C1"]}
+  ]
+}

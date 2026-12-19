@@ -1,6 +1,6 @@
 # dev-orchestrator
 
-Foundations for autonomous, event-driven software development orchestration. The intended engine coordinates long-running conversations, independently verifies GitHub dependencies and generates follow-up prompts. D0 establishes shared contracts and offline simulations.
+Foundations for autonomous, event-driven software development orchestration. The intended engine coordinates long-running conversations, independently verifies GitHub dependencies and generates follow-up prompts. D3 provides the durable coordinator and SQLite planning store.
 
 ## Getting started
 
@@ -33,3 +33,5 @@ The lockfile pins runtime and development dependencies. Update it with `uv lock`
 Regenerate the roadmap with `uv run dev-orchestrator roadmap planning/active-roadmap.json --output docs/roadmap.md`.
 
 Browser automation remains outside this repository. TextGenHub integration belongs to D5.
+
+[D3 core engine and offline CLI example](docs/core-engine.md)
