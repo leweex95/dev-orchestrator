@@ -35,3 +35,5 @@ Regenerate the roadmap with `uv run dev-orchestrator roadmap planning/active-roa
 Browser automation remains outside this repository. TextGenHub integration belongs to D5.
 
 [D3 core engine and offline CLI example](docs/core-engine.md)
+
+[D2 GitHub monitoring API and configuration](docs/github-monitoring.md)

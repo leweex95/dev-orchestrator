@@ -1,0 +1,9 @@
+{
+  "polling_seconds": 30,
+  "retries": 3,
+  "backoff_seconds": 2,
+  "max_backoff_seconds": 60,
+  "request_timeout_seconds": 30,
+  "max_pages": 20,
+  "check_creation_grace_seconds": 120
+}

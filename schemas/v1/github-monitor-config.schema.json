@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "backoff_seconds": {
+      "default": 2,
+      "exclusiveMinimum": 0,
+      "title": "Backoff Seconds",
+      "type": "number"
+    },
+    "check_creation_grace_seconds": {
+      "default": 120,
+      "minimum": 0,
+      "title": "Check Creation Grace Seconds",
+      "type": "number"
+    },
+    "max_backoff_seconds": {
+      "default": 60,
+      "exclusiveMinimum": 0,
+      "title": "Max Backoff Seconds",
+      "type": "number"
+    },
+    "max_pages": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Max Pages",
+      "type": "integer"
+    },
+    "polling_seconds": {
+      "default": 30,
+      "exclusiveMinimum": 0,
+      "title": "Polling Seconds",
+      "type": "number"
+    },
+    "request_timeout_seconds": {
+      "default": 30,
+      "exclusiveMinimum": 0,
+      "title": "Request Timeout Seconds",
+      "type": "number"
+    },
+    "retries": {
+      "default": 3,
+      "maximum": 10,
+      "minimum": 0,
+      "title": "Retries",
+      "type": "integer"
+    }
+  },
+  "title": "GitHubMonitorConfig",
+  "type": "object"
+}

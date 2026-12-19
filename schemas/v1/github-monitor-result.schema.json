@@ -1,0 +1,880 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "app_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App Id"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "name",
+        "status"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "CheckStatus": {
+      "enum": [
+        "pending",
+        "running",
+        "success",
+        "failure",
+        "timed_out",
+        "cancelled",
+        "skipped",
+        "neutral",
+        "missing",
+        "uncertain"
+      ],
+      "title": "CheckStatus",
+      "type": "string"
+    },
+    "ExecutionIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "exclusiveMinimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "attempt",
+        "head_sha"
+      ],
+      "title": "ExecutionIdentity",
+      "type": "object"
+    },
+    "GitHubError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/GitHubErrorCode"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retry_after_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After Seconds"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "GitHubError",
+      "type": "object"
+    },
+    "GitHubErrorCode": {
+      "enum": [
+        "authentication",
+        "rate_limit",
+        "not_found",
+        "transport",
+        "invalid_response",
+        "forbidden"
+      ],
+      "title": "GitHubErrorCode",
+      "type": "string"
+    },
+    "GitHubHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitHubError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "healthy": {
+          "title": "Healthy",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "healthy",
+        "checked_at"
+      ],
+      "title": "GitHubHealth",
+      "type": "object"
+    },
+    "GitHubObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "dependency": {
+          "discriminator": {
+            "mapping": {
+              "post_merge": "#/$defs/PostMergeValidation",
+              "pr_checks": "#/$defs/PullRequestChecks",
+              "workflow_job": "#/$defs/WorkflowJob",
+              "workflow_run": "#/$defs/WorkflowRun"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PullRequestChecks"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRun"
+            },
+            {
+              "$ref": "#/$defs/WorkflowJob"
+            },
+            {
+              "$ref": "#/$defs/PostMergeValidation"
+            }
+          ],
+          "title": "Dependency"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "jobs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorkflowJobObservation"
+          },
+          "title": "Jobs",
+          "type": "array"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "pull_request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullRequestObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WorkflowRunObservation"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dependency",
+        "observed_at",
+        "outcome"
+      ],
+      "title": "GitHubObservation",
+      "type": "object"
+    },
+    "GitHubTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "pull_request": {
+          "exclusiveMinimum": 0,
+          "title": "Pull Request",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "pull_request"
+      ],
+      "title": "GitHubTarget",
+      "type": "object"
+    },
+    "GitHubVerification": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency": {
+          "discriminator": {
+            "mapping": {
+              "post_merge": "#/$defs/PostMergeValidation",
+              "pr_checks": "#/$defs/PullRequestChecks",
+              "workflow_job": "#/$defs/WorkflowJob",
+              "workflow_run": "#/$defs/WorkflowRun"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PullRequestChecks"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRun"
+            },
+            {
+              "$ref": "#/$defs/WorkflowJob"
+            },
+            {
+              "$ref": "#/$defs/PostMergeValidation"
+            }
+          ],
+          "title": "Dependency"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "unmet_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Unmet Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "dependency",
+        "outcome",
+        "evaluated_at"
+      ],
+      "title": "GitHubVerification",
+      "type": "object"
+    },
+    "MergeStatus": {
+      "enum": [
+        "mergeable",
+        "conflicting",
+        "pending",
+        "merged",
+        "not_merged",
+        "uncertain"
+      ],
+      "title": "MergeStatus",
+      "type": "string"
+    },
+    "PostMergeValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "post_merge",
+          "default": "post_merge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PostMergeValidation",
+      "type": "object"
+    },
+    "PullRequestChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "pr_checks",
+          "default": "pr_checks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PullRequestChecks",
+      "type": "object"
+    },
+    "PullRequestObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "base_ref": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Ref"
+        },
+        "base_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Sha"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "merge_status": {
+          "$ref": "#/$defs/MergeStatus"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/PullRequestState"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target",
+        "state",
+        "merge_status"
+      ],
+      "title": "PullRequestObservation",
+      "type": "object"
+    },
+    "PullRequestState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged",
+        "unknown"
+      ],
+      "title": "PullRequestState",
+      "type": "string"
+    },
+    "WorkflowJob": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "workflow_job",
+          "default": "workflow_job",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "job_id"
+      ],
+      "title": "WorkflowJob",
+      "type": "object"
+    },
+    "WorkflowJobObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "execution",
+        "job_id",
+        "name",
+        "status"
+      ],
+      "title": "WorkflowJobObservation",
+      "type": "object"
+    },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "workflow_run",
+          "default": "workflow_run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id"
+      ],
+      "title": "WorkflowRun",
+      "type": "object"
+    },
+    "WorkflowRunObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionIdentity"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "workflow_id": {
+          "exclusiveMinimum": 0,
+          "title": "Workflow Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "execution",
+        "workflow_id",
+        "status"
+      ],
+      "title": "WorkflowRunObservation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "health": {
+      "$ref": "#/$defs/GitHubHealth"
+    },
+    "observation": {
+      "$ref": "#/$defs/GitHubObservation"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "verification": {
+      "$ref": "#/$defs/GitHubVerification"
+    }
+  },
+  "required": [
+    "observation",
+    "verification",
+    "health"
+  ],
+  "title": "GitHubMonitorResult",
+  "type": "object"
+}

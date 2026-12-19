@@ -22,6 +22,13 @@ from .contracts.v1 import (
 from .contracts.verification import GitHubVerification
 from .contracts.work_v1 import AcceptanceEvidence
 from .engine_models import AuthorizationPolicy, EngineState, EvidenceRule, RetryPolicy
+from .github_monitor import (
+    GitHubChangeEvent,
+    GitHubError,
+    GitHubHealth,
+    GitHubMonitorConfig,
+    GitHubMonitorResult,
+)
 
 SCHEMAS = {
     "acceptance-evidence": AcceptanceEvidence,
@@ -38,6 +45,11 @@ SCHEMAS = {
     "engine-state": EngineState,
     "evidence-rule": EvidenceRule,
     "github-dependencies": GitHubDependencies,
+    "github-change-event": GitHubChangeEvent,
+    "github-error": GitHubError,
+    "github-health": GitHubHealth,
+    "github-monitor-config": GitHubMonitorConfig,
+    "github-monitor-result": GitHubMonitorResult,
     "github-observation": GitHubObservation,
     "github-verification": GitHubVerification,
     "orchestration-event": OrchestrationEvent,
