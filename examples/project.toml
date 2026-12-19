@@ -1,0 +1,12 @@
+schema_version = "1.0"
+project = "example"
+context_max_bytes = 32768
+state_path = ".orchestrator/state.json"
+
+[target]
+repository = "example/example"
+pull_request = 1
+
+[polling]
+github_seconds = 30
+conversation_seconds = 5

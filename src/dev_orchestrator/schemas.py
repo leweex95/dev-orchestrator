@@ -1,0 +1,44 @@
+"""Export JSON Schema for public v1 contracts."""
+
+from .config import ProjectConfig
+from .contracts.github_v1 import GitHubDependencies, GitHubObservation
+from .contracts.roadmap_v1 import (
+    ActiveRoadmap,
+    ContextPackage,
+    DevelopmentRecord,
+    ExecutionCheckpoint,
+)
+from .contracts.v1 import (
+    AgentReport,
+    AgentResponse,
+    Conversation,
+    ConversationReference,
+    ExecutionState,
+    OrchestrationEvent,
+    Prompt,
+    ProviderFailure,
+    SubmissionReceipt,
+)
+from .contracts.verification import GitHubVerification
+from .contracts.work_v1 import AcceptanceEvidence
+
+SCHEMAS = {
+    "acceptance-evidence": AcceptanceEvidence,
+    "active-roadmap": ActiveRoadmap,
+    "agent-report": AgentReport,
+    "agent-response": AgentResponse,
+    "context-package": ContextPackage,
+    "conversation": Conversation,
+    "conversation-reference": ConversationReference,
+    "development-record": DevelopmentRecord,
+    "execution-checkpoint": ExecutionCheckpoint,
+    "execution-state": ExecutionState,
+    "github-dependencies": GitHubDependencies,
+    "github-observation": GitHubObservation,
+    "github-verification": GitHubVerification,
+    "orchestration-event": OrchestrationEvent,
+    "project-config": ProjectConfig,
+    "prompt": Prompt,
+    "provider-failure": ProviderFailure,
+    "submission-receipt": SubmissionReceipt,
+}

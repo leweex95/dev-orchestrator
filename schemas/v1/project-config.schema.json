@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "GitHubTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "pull_request": {
+          "exclusiveMinimum": 0,
+          "title": "Pull Request",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "pull_request"
+      ],
+      "title": "GitHubTarget",
+      "type": "object"
+    },
+    "PollingConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_seconds": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Conversation Seconds",
+          "type": "number"
+        },
+        "github_seconds": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "Github Seconds",
+          "type": "number"
+        }
+      },
+      "title": "PollingConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "context_max_bytes": {
+      "default": 32768,
+      "exclusiveMinimum": 0,
+      "title": "Context Max Bytes",
+      "type": "integer"
+    },
+    "polling": {
+      "$ref": "#/$defs/PollingConfig"
+    },
+    "project": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Project",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "state_path": {
+      "default": ".orchestrator/state.json",
+      "minLength": 1,
+      "title": "State Path",
+      "type": "string"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GitHubTarget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project"
+  ],
+  "title": "ProjectConfig",
+  "type": "object"
+}

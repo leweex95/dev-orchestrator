@@ -1,0 +1,175 @@
+{
+  "schema_version": "1.0",
+  "product": "dev-orchestrator",
+  "revision": 0,
+  "objectives": [
+    {
+      "objective_id": "O1",
+      "title": "Autonomous development orchestration",
+      "outcome": "Coordinate long-running development conversations and independent GitHub verification.",
+      "constraints": [
+        "Browser automation remains outside this repository.",
+        "D1, D2 and D3 share stable contracts and can proceed independently."
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "milestone_id": "D0",
+      "objective_id": "O1",
+      "title": "Project foundation and shared contracts",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D0-exit",
+          "description": "Versioned interfaces, offline fakes, schemas and CI are verified."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D1",
+      "objective_id": "O1",
+      "title": "Agent communication, response protocol, prompt generation and strategic prioritization",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D1-exit",
+          "description": "Correlated responses, prompt generation and priorities are validated through a provider."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D2",
+      "objective_id": "O1",
+      "title": "Deterministic GitHub monitoring and verification",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D2-exit",
+          "description": "PR, workflow, job and post-merge observations are independently verified."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D3",
+      "objective_id": "O1",
+      "title": "Core orchestration engine, persistent roadmap, checkpoints and execution recovery",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D3-exit",
+          "description": "Durable state, event routing and restart recovery pass deterministic tests."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D4",
+      "objective_id": "O1",
+      "title": "Context compaction and conversation rollover",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D4-exit",
+          "description": "Bounded context handoffs preserve decisions and outstanding work."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D5",
+      "objective_id": "O1",
+      "title": "TextGenHub integration",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D5-exit",
+          "description": "The production conversational transport passes integration tests."
+        }
+      ]
+    },
+    {
+      "milestone_id": "D6",
+      "objective_id": "O1",
+      "title": "Multi-project operation and unattended overnight qualification",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D6-exit",
+          "description": "Multiple projects pass an unattended overnight qualification run."
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "D1-1",
+      "objective_id": "O1",
+      "milestone_id": "D1",
+      "title": "Implement agent communication and strategic prompt services",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "Correlated responses, prompt generation and priorities are validated through a provider.",
+      "criterion_ids": [
+        "D1-exit"
+      ],
+      "depends_on": []
+    },
+    {
+      "task_id": "D2-1",
+      "objective_id": "O1",
+      "milestone_id": "D2",
+      "title": "Implement GitHub observation and verification",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "PR, workflow, job and post-merge observations are independently verified.",
+      "criterion_ids": [
+        "D2-exit"
+      ],
+      "depends_on": []
+    },
+    {
+      "task_id": "D3-1",
+      "objective_id": "O1",
+      "milestone_id": "D3",
+      "title": "Implement core orchestration and persistence",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "Durable state, event routing and restart recovery pass deterministic tests.",
+      "criterion_ids": [
+        "D3-exit"
+      ],
+      "depends_on": []
+    },
+    {
+      "task_id": "D4-1",
+      "objective_id": "O1",
+      "milestone_id": "D4",
+      "title": "Implement context compaction and rollover",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "Bounded context handoffs preserve decisions and outstanding work.",
+      "criterion_ids": [
+        "D4-exit"
+      ],
+      "depends_on": []
+    },
+    {
+      "task_id": "D5-1",
+      "objective_id": "O1",
+      "milestone_id": "D5",
+      "title": "Integrate TextGenHub transport",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "The production conversational transport passes integration tests.",
+      "criterion_ids": [
+        "D5-exit"
+      ],
+      "depends_on": []
+    },
+    {
+      "task_id": "D6-1",
+      "objective_id": "O1",
+      "milestone_id": "D6",
+      "title": "Qualify multi-project overnight operation",
+      "status": "todo",
+      "priority": "normal",
+      "rationale": "Multiple projects pass an unattended overnight qualification run.",
+      "criterion_ids": [
+        "D6-exit"
+      ],
+      "depends_on": []
+    }
+  ]
+}
