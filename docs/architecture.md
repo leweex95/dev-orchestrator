@@ -16,6 +16,11 @@ The intended engine coordinates long-running development conversations and indep
 
 **D1, D2 and D3 can be implemented independently against these shared v1 interfaces without incompatible shared-contract changes.** Each owner can test against the offline providers and typed fixtures. Shared contract changes require coordination with all three owners. D1 owns response and prompt services, D2 owns GitHub verification policy, and D3 owns scheduling, state transitions and persistence.
 
+D1 supplies `AgentServices` and the response protocol parser. See
+[agent communication](agent-communication.md) for the service boundary and
+correction policy. D2 verification results are supplied to prompt generation
+by the coordinator.
+
 ## Intended coordination
 
 D3 starts or resumes an execution from persisted state. It submits a correlated prompt through D1, polls generation independently of D2 observations, and routes observations as ordered events. It uses D2 verification results and D1's structured report to determine the next action. Decisions for one execution are serialized while provider I/O proceeds independently.

@@ -157,6 +157,11 @@
           "title": "Github Dependencies",
           "type": "array"
         },
+        "milestone_completion_claim": {
+          "default": false,
+          "title": "Milestone Completion Claim",
+          "type": "boolean"
+        },
         "milestone_id": {
           "maxLength": 256,
           "minLength": 1,
@@ -180,6 +185,25 @@
           "title": "Objective Id",
           "type": "string"
         },
+        "outcome_actions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutcomeActions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pull_requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ReferencedPullRequest"
+          },
+          "title": "Pull Requests",
+          "type": "array"
+        },
         "rationale": {
           "minLength": 1,
           "title": "Rationale",
@@ -193,9 +217,11 @@
         },
         "schema_version": {
           "const": "1.0",
-          "default": "1.0",
           "title": "Schema Version",
           "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/AgentState"
         },
         "summary": {
           "minLength": 1,
@@ -204,10 +230,12 @@
         }
       },
       "required": [
+        "schema_version",
         "request_id",
         "objective_id",
         "milestone_id",
         "next_action",
+        "state",
         "summary",
         "rationale"
       ],
@@ -273,6 +301,17 @@
       ],
       "title": "AgentResponse",
       "type": "object"
+    },
+    "AgentState": {
+      "enum": [
+        "waiting_for_dependencies",
+        "ready_for_next_task",
+        "human_blocked",
+        "milestone_complete",
+        "failed"
+      ],
+      "title": "AgentState",
+      "type": "string"
     },
     "ArchitecturalDecision": {
       "additionalProperties": false,
@@ -738,6 +777,39 @@
       "title": "NextAction",
       "type": "string"
     },
+    "OutcomeActions": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelled": {
+          "minLength": 1,
+          "title": "Cancelled",
+          "type": "string"
+        },
+        "failure": {
+          "minLength": 1,
+          "title": "Failure",
+          "type": "string"
+        },
+        "success": {
+          "minLength": 1,
+          "title": "Success",
+          "type": "string"
+        },
+        "timed_out": {
+          "minLength": 1,
+          "title": "Timed Out",
+          "type": "string"
+        }
+      },
+      "required": [
+        "success",
+        "failure",
+        "cancelled",
+        "timed_out"
+      ],
+      "title": "OutcomeActions",
+      "type": "object"
+    },
     "PostMergeValidation": {
       "additionalProperties": false,
       "properties": {
@@ -826,6 +898,16 @@
           "minLength": 1,
           "title": "Objective Id",
           "type": "string"
+        },
+        "outstanding_criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Outstanding Criterion Ids",
+          "type": "array"
         },
         "request_id": {
           "maxLength": 256,
@@ -1030,6 +1112,46 @@
       "title": "PullRequestState",
       "type": "string"
     },
+    "ReferencedPullRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "number": {
+          "exclusiveMinimum": 0,
+          "title": "Number",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "number",
+        "url"
+      ],
+      "title": "ReferencedPullRequest",
+      "type": "object"
+    },
     "ResponseReceived": {
       "additionalProperties": false,
       "properties": {
@@ -1061,6 +1183,28 @@
     "RoadmapTask": {
       "additionalProperties": false,
       "properties": {
+        "acceptance_checks": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Acceptance Checks",
+          "type": "array"
+        },
+        "blocker_removal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocker Removal"
+        },
         "criterion_ids": {
           "default": [],
           "items": {
@@ -1071,6 +1215,19 @@
           "title": "Criterion Ids",
           "type": "array"
         },
+        "deliverable": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deliverable"
+        },
         "depends_on": {
           "default": [],
           "items": {
@@ -1080,6 +1237,32 @@
           },
           "title": "Depends On",
           "type": "array"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "expected_contribution": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Contribution"
         },
         "milestone_id": {
           "maxLength": 256,

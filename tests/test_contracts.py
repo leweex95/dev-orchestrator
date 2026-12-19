@@ -21,6 +21,7 @@ from dev_orchestrator.contracts.github_v1 import (
 from dev_orchestrator.contracts.v1 import (
     AgentReport,
     AgentResponse,
+    AgentState,
     ExecutionState,
     FailureCode,
     GitHubObserved,
@@ -78,6 +79,8 @@ def test_state_rejects_invalid_data(now, changes):
 def test_response_invariants(prompt):
     base = {"conversation_id": "c", "request_id": prompt.request_id}
     report = AgentReport(
+        schema_version="1.0",
+        state=AgentState.COMPLETE,
         request_id="r1",
         objective_id="O1",
         milestone_id="D1",

@@ -7,7 +7,13 @@ from dev_orchestrator.contracts.response_protocol import (
     parse_agent_message,
     validate_agent_message,
 )
-from dev_orchestrator.contracts.v1 import AgentReport, Blocker, ContextUpdate, NextAction
+from dev_orchestrator.contracts.v1 import (
+    AgentReport,
+    AgentState,
+    Blocker,
+    ContextUpdate,
+    NextAction,
+)
 from dev_orchestrator.contracts.work_v1 import ArchitecturalDecision, Priority, RoadmapTask
 
 
@@ -22,6 +28,8 @@ def test_structured_footer_round_trip(prompt, target):
         criterion_ids=("C1",),
     )
     report = AgentReport(
+        schema_version="1.0",
+        state=AgentState.WAITING,
         request_id="r1",
         objective_id="O1",
         milestone_id="D1",

@@ -8,6 +8,8 @@ from ..contracts.response_protocol import format_agent_message, validate_agent_m
 from ..contracts.v1 import (
     AgentReport,
     AgentResponse,
+    AgentState,
+    Blocker,
     Conversation,
     ConversationReference,
     FailureCode,
@@ -18,6 +20,7 @@ from ..contracts.v1 import (
     SubmissionCertainty,
     SubmissionReceipt,
 )
+from ..contracts.work_v1 import RoadmapTask
 
 
 @dataclass(frozen=True)
@@ -142,14 +145,48 @@ class FakeConversationProvider:
                 status=ResponseStatus.FAILED,
                 failure=reply.failure,
             )
-        report = reply.report or AgentReport(
-            request_id=request_id,
-            objective_id=prompt.objective_id,
-            milestone_id=prompt.milestone_id,
-            next_action=NextAction.CONTINUE,
-            summary="Offline response",
-            rationale="Continue the scripted development task",
-        )
+        if reply.report:
+            report = reply.report
+        elif prompt.outstanding_criterion_ids:
+            report = AgentReport(
+                schema_version="1.0",
+                state=AgentState.READY,
+                request_id=request_id,
+                objective_id=prompt.objective_id,
+                milestone_id=prompt.milestone_id,
+                next_action=NextAction.CONTINUE,
+                summary="Offline response",
+                rationale="Advance the outstanding criterion",
+                next_tasks=(
+                    RoadmapTask(
+                        task_id="offline-task",
+                        objective_id=prompt.objective_id,
+                        milestone_id=prompt.milestone_id,
+                        title="Offline task",
+                        rationale="Advance acceptance",
+                        criterion_ids=prompt.outstanding_criterion_ids[:1],
+                        deliverable="Offline result",
+                        acceptance_checks=("Fixture passes",),
+                        expected_contribution="Proves offline communication",
+                        blocker_removal="Unblocks verification",
+                        effort="Small",
+                    ),
+                ),
+            )
+        else:
+            report = AgentReport(
+                schema_version="1.0",
+                state=AgentState.BLOCKED,
+                request_id=request_id,
+                objective_id=prompt.objective_id,
+                milestone_id=prompt.milestone_id,
+                next_action=NextAction.BLOCKED,
+                summary="Offline response",
+                rationale="No outstanding criterion supplied",
+                blockers=(
+                    Blocker(blocker_id="missing-criterion", description="Provide a criterion"),
+                ),
+            )
         if (report.request_id, report.objective_id, report.milestone_id) != (
             request_id,
             prompt.objective_id,
