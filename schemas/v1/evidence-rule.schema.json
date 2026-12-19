@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "checks": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "repositories": {
+      "items": {
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        "type": "string"
+      },
+      "title": "Repositories",
+      "type": "array"
+    },
+    "workflow_ids": {
+      "default": [],
+      "items": {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+      },
+      "title": "Workflow Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "repositories"
+  ],
+  "title": "EvidenceRule",
+  "type": "object"
+}

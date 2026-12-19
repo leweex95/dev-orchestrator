@@ -1,5 +1,8 @@
 {
-  "criterion_sources": {
-    "C1": ["https://github.com/example/example/actions/runs/42"]
+  "evidence_rules": {
+    "C1": {
+      "repositories": ["example/example"],
+      "workflow_ids": [7]
+    }
   }
 }

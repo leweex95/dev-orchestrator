@@ -96,6 +96,7 @@ class PullRequestObservation(Contract):
 class Check(Contract):
     name: Identifier
     status: CheckStatus
+    head_sha: CommitSha | None = None
     required: bool | None = None
     url: str | None = None
 
@@ -182,4 +183,8 @@ class GitHubObservation(Versioned):
                     raise ValueError("execution repository does not match PR")
                 if expected_sha and item.execution.head_sha != expected_sha:
                     raise ValueError("execution head does not match PR validation commit")
+        else:
+            expected_sha = dep.head_sha
+        if expected_sha and any(c.head_sha and c.head_sha != expected_sha for c in self.checks):
+            raise ValueError("check head does not match dependency")
         return self

@@ -284,20 +284,6 @@
     "AuthorizationPolicy": {
       "additionalProperties": false,
       "properties": {
-        "criterion_sources": {
-          "additionalProperties": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "propertyNames": {
-            "maxLength": 256,
-            "minLength": 1
-          },
-          "title": "Criterion Sources",
-          "type": "object"
-        },
         "deploy": {
           "default": false,
           "title": "Deploy",
@@ -308,10 +294,35 @@
           "title": "Destructive",
           "type": "boolean"
         },
+        "evidence_rules": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EvidenceRule"
+          },
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Evidence Rules",
+          "type": "object"
+        },
         "expenditure": {
           "default": false,
           "title": "Expenditure",
           "type": "boolean"
+        },
+        "legacy_criterion_sources": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Legacy Criterion Sources",
+          "type": "object"
         },
         "merge": {
           "default": false,
@@ -400,6 +411,19 @@
     "Check": {
       "additionalProperties": false,
       "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
         "name": {
           "maxLength": 256,
           "minLength": 1,
@@ -575,6 +599,46 @@
       "title": "Conversation",
       "type": "object"
     },
+    "ConversationReference": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Id"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://[^\\s/]+(?:/[^\\s]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "title": "ConversationReference",
+      "type": "object"
+    },
     "DependencyResult": {
       "additionalProperties": false,
       "properties": {
@@ -627,6 +691,43 @@
       ],
       "title": "EvidenceResult",
       "type": "string"
+    },
+    "EvidenceRule": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "repositories": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+            "type": "string"
+          },
+          "title": "Repositories",
+          "type": "array"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "repositories"
+      ],
+      "title": "EvidenceRule",
+      "type": "object"
     },
     "ExecutionIdentity": {
       "additionalProperties": false,
@@ -1085,6 +1186,19 @@
           "title": "Message",
           "type": "string"
         },
+        "retry_after_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After Seconds"
+        },
         "retryable": {
           "title": "Retryable",
           "type": "boolean"
@@ -1275,10 +1389,27 @@
           "type": "integer"
         },
         "generation_polls": {
-          "default": 120,
-          "maximum": 10000,
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generation Polls"
+        },
+        "generation_timeout_seconds": {
+          "default": 7200,
           "minimum": 1,
-          "title": "Generation Polls",
+          "title": "Generation Timeout Seconds",
+          "type": "integer"
+        },
+        "github_timeout_seconds": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Github Timeout Seconds",
           "type": "integer"
         },
         "lease_seconds": {
@@ -1306,6 +1437,24 @@
           "minimum": 1,
           "title": "Reconciliation",
           "type": "integer"
+        },
+        "retry_initial_seconds": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Retry Initial Seconds",
+          "type": "number"
+        },
+        "retry_max_seconds": {
+          "default": 60,
+          "minimum": 0,
+          "title": "Retry Max Seconds",
+          "type": "number"
+        },
+        "transport_timeout_seconds": {
+          "default": 60,
+          "exclusiveMinimum": 0,
+          "title": "Transport Timeout Seconds",
+          "type": "number"
         }
       },
       "title": "RetryPolicy",
@@ -1710,6 +1859,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "attachment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConversationReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "blockers": {
       "default": [],
       "items": {
@@ -1833,6 +1993,14 @@
       "title": "Dependencies",
       "type": "array"
     },
+    "dependency_deadlines": {
+      "additionalProperties": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "title": "Dependency Deadlines",
+      "type": "object"
+    },
     "diagnostic": {
       "default": "",
       "title": "Diagnostic",
@@ -1872,6 +2040,19 @@
       },
       "title": "Followups",
       "type": "array"
+    },
+    "generation_deadline": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Generation Deadline"
     },
     "generation_polls": {
       "default": 0,
@@ -1983,6 +2164,19 @@
     },
     "retries": {
       "$ref": "#/$defs/RetryPolicy"
+    },
+    "retry_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry At"
     },
     "revision": {
       "default": 0,

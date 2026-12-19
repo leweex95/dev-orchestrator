@@ -2,7 +2,7 @@
 
 from .contracts.base_v1 import utc_now
 from .contracts.roadmap_v1 import ActiveRoadmap, ContextPackage
-from .contracts.v1 import ExecutionState, ExecutionStatus, OrchestrationEvent
+from .contracts.v1 import ConversationReference, ExecutionState, ExecutionStatus, OrchestrationEvent
 from .engine import Engine
 from .engine_models import AuthorizationPolicy, Control, EngineState, Phase, RetryPolicy
 
@@ -58,7 +58,13 @@ class CoordinatorAdapter:
             raise ValueError("Invalid initial execution context")
         return execution_view(
             self.engine.initialize(
-                state.execution_id, self.roadmap, policy=self.policy, retries=self.retries
+                state.execution_id,
+                self.roadmap,
+                policy=self.policy,
+                retries=self.retries,
+                attachment=ConversationReference(conversation_id=state.conversation_id)
+                if state.conversation_id
+                else None,
             )
         )
 

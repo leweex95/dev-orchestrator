@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from .config import load_config
 from .contracts.roadmap_v1 import ActiveRoadmap
+from .contracts.v1 import ConversationReference
 from .engine import Engine
 from .engine_models import AuthorizationPolicy, RetryPolicy
 from .roadmap import render_roadmap
@@ -39,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
             operation.add_argument("--roadmap", type=Path, required=True)
             operation.add_argument("--policy", type=Path)
             operation.add_argument("--retries", type=Path)
+            operation.add_argument("--conversation-id")
+            operation.add_argument("--conversation-url")
         if name == "run":
             operation.add_argument("--factory", required=True, help="Python module:factory")
             operation.add_argument("--interval", type=float, default=5)
@@ -66,7 +69,17 @@ def main(argv: list[str] | None = None) -> int:
                     else RetryPolicy()
                 )
                 result = coordinator.initialize(
-                    args.execution_id, roadmap_state, policy=policy, retries=retries
+                    args.execution_id,
+                    roadmap_state,
+                    policy=policy,
+                    retries=retries,
+                    attachment=(
+                        ConversationReference(
+                            conversation_id=args.conversation_id, url=args.conversation_url
+                        )
+                        if args.conversation_id or args.conversation_url
+                        else None
+                    ),
                 )
             elif args.operation == "run":
                 module, name = args.factory.split(":", 1)

@@ -8,6 +8,7 @@ import pytest
 
 from dev_orchestrator.agent import AgentServices
 from dev_orchestrator.contracts.github_v1 import (
+    Check,
     CheckStatus,
     ExecutionIdentity,
     GitHubObservation,
@@ -39,7 +40,13 @@ from dev_orchestrator.contracts.work_v1 import (
     RoadmapTask,
 )
 from dev_orchestrator.engine import Engine
-from dev_orchestrator.engine_models import AuthorizationPolicy, Control, Phase, RetryPolicy
+from dev_orchestrator.engine_models import (
+    AuthorizationPolicy,
+    Control,
+    EvidenceRule,
+    Phase,
+    RetryPolicy,
+)
 from dev_orchestrator.providers.fakes import (
     FakeConversationProvider,
     FakeGitHubProvider,
@@ -139,6 +146,7 @@ def pr_obs(dep, status, *, merged=False):
         dependency=dep,
         observed_at=NOW,
         outcome=status,
+        checks=(Check(name="tests", status=status, head_sha=M),) if merged else (),
         pull_request=PullRequestObservation(
             target=TARGET,
             state=PullRequestState.MERGED if merged else PullRequestState.OPEN,
@@ -155,6 +163,10 @@ def make_engine(path, scripts, observations=(), *, policy=None, retries=None):
     github = FakeGitHubProvider(observations)
     store = SQLiteStore(path)
     engine = Engine(store, conversation, github, ScriptVerifier(), services, services)
+    retries = retries or RetryPolicy()
+    retries = RetryPolicy.model_validate(
+        {**retries.model_dump(), "retry_initial_seconds": 0, "retry_max_seconds": 0}
+    )
     engine.initialize("E", planning(), policy=policy, retries=retries)
     return engine, conversation, github
 
@@ -204,7 +216,10 @@ def test_full_lifecycle_restart_and_verified_evidence(tmp_path):
         tmp_path / "state.db",
         scripts,
         observations,
-        policy=AuthorizationPolicy(merge=True, criterion_sources={"C1": (SOURCE,)}),
+        policy=AuthorizationPolicy(
+            merge=True,
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), checks=("tests",))},
+        ),
     )
 
     async def scenario():
@@ -353,7 +368,9 @@ def test_stale_evidence_and_unapproved_source_rejected(tmp_path):
             ),
         ],
         (pr_obs(dep, CheckStatus.SUCCESS, merged=True),),
-        policy=AuthorizationPolicy(criterion_sources={"C1": (SOURCE,)}),
+        policy=AuthorizationPolicy(
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), checks=("tests",))}
+        ),
     )
     state = run(until(engine, lambda s: s.control == Control.PAUSED))
     assert "Unsupported" in state.diagnostic
@@ -476,7 +493,9 @@ def test_refresh_rejects_stale_or_unapproved_evidence(tmp_path):
             ),
         ],
         (pr_obs(dep, CheckStatus.SUCCESS, merged=True),),
-        policy=AuthorizationPolicy(criterion_sources={"C1": (SOURCE,)}),
+        policy=AuthorizationPolicy(
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), checks=("tests",))}
+        ),
     )
     original = github.observe
     calls = 0
@@ -761,3 +780,453 @@ def test_old_observation_cannot_advance(tmp_path):
     state = run(until(engine, lambda s: s.control == Control.PAUSED))
     assert "stale" in state.diagnostic
     assert len(conversation.submissions) == 1
+
+
+class ManualClock:
+    def __init__(self):
+        self.value = datetime.now(UTC)
+
+    def now(self):
+        return self.value
+
+    def advance(self, seconds):
+        from datetime import timedelta
+
+        self.value += timedelta(seconds=seconds)
+
+
+@pytest.mark.parametrize("by_url", [False, True])
+def test_attach_existing_conversation_survives_restart(tmp_path, by_url):
+    from dev_orchestrator.contracts.v1 import ConversationReference
+
+    conversation = ScriptConversation(
+        [lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks))]
+    )
+    existing = run(conversation.open(session_key="existing"))
+    reference = (
+        ConversationReference(url=existing.url)
+        if by_url
+        else ConversationReference(conversation_id=existing.conversation_id)
+    )
+    services = AgentServices()
+    store = SQLiteStore(tmp_path / "s.db")
+    engine = Engine(store, conversation, FakeGitHubProvider(), ScriptVerifier(), services, services)
+    engine.initialize("E", planning(), attachment=reference)
+
+    async def no_open(**kwargs):
+        pytest.fail("An attached execution must not open a new conversation")
+
+    conversation.open = no_open
+
+    async def scenario():
+        attached = await engine.tick("E")
+        assert attached.conversation == existing and attached.attachment == reference
+        restarted = Engine(
+            SQLiteStore(tmp_path / "s.db"),
+            conversation,
+            FakeGitHubProvider(),
+            ScriptVerifier(),
+            services,
+            services,
+        )
+        await until(restarted, lambda s: s.phase == Phase.READY and s.stagnant_cycles == 1)
+        assert restarted.store.load("E").conversation == existing
+
+    run(scenario())
+
+
+def test_missing_attachment_does_not_open_new_conversation(tmp_path):
+    from dev_orchestrator.contracts.v1 import ConversationReference
+
+    services = AgentServices()
+    engine = Engine(
+        SQLiteStore(tmp_path / "s.db"),
+        ScriptConversation([]),
+        FakeGitHubProvider(),
+        ScriptVerifier(),
+        services,
+        services,
+    )
+    engine.initialize("E", planning(), attachment=ConversationReference(conversation_id="missing"))
+    state = run(engine.tick("E"))
+    assert state.control == Control.PAUSED and state.conversation is None
+
+
+@pytest.mark.parametrize(
+    ("repository", "workflow", "check", "sha", "accepted"),
+    [
+        ("owner/repo", 7, CheckStatus.SUCCESS, A, True),
+        ("owner/repo", 7, CheckStatus.SUCCESS, B, True),
+        ("other/repo", 7, CheckStatus.SUCCESS, A, False),
+        ("owner/repo", 8, CheckStatus.SUCCESS, A, False),
+        ("owner/repo", 7, CheckStatus.FAILURE, A, False),
+    ],
+)
+def test_dynamic_evidence_rules(tmp_path, repository, workflow, check, sha, accepted):
+    dep = WorkflowRun(
+        repository=repository, run_id=123 if sha == A else 456, attempt=1, head_sha=sha
+    )
+    identity = ExecutionIdentity(repository=repository, run_id=dep.run_id, attempt=1, head_sha=sha)
+    observation = GitHubObservation(
+        dependency=dep,
+        observed_at=NOW,
+        outcome=CheckStatus.SUCCESS,
+        runs=(
+            WorkflowRunObservation(
+                execution=identity, workflow_id=workflow, status=CheckStatus.SUCCESS
+            ),
+        ),
+        checks=(Check(name="tests", status=check, head_sha=sha),),
+    )
+    evidence = AcceptanceEvidence(
+        evidence_id="ev",
+        criterion_id="C1",
+        source=f"https://github.com/{repository}/actions/runs/{dep.run_id}",
+        head_sha=sha,
+        result=EvidenceResult.PASSED,
+        observed_at=NOW,
+    )
+    engine, _, _ = make_engine(
+        tmp_path / "s.db",
+        [
+            waiting(dep),
+            lambda p: ScriptedReply(
+                report=report(
+                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                )
+            ),
+        ],
+        (observation,),
+        policy=AuthorizationPolicy(
+            evidence_rules={
+                "C1": EvidenceRule(
+                    repositories=("owner/repo",), workflow_ids=(7,), checks=("tests",)
+                )
+            }
+        ),
+    )
+    state = run(until(engine, lambda s: s.phase == Phase.COMPLETE or s.control == Control.PAUSED))
+    assert (state.phase == Phase.COMPLETE) == accepted
+
+
+def test_failure_routes_immediately_then_rechecks_pending(tmp_path):
+    pending = WorkflowRun(repository="owner/repo", run_id=1, attempt=1, head_sha=A)
+    failed = WorkflowRun(repository="owner/repo", run_id=2, attempt=1, head_sha=B)
+
+    def obs(dep, status):
+        identity = ExecutionIdentity(
+            repository=dep.repository, run_id=dep.run_id, attempt=1, head_sha=dep.head_sha
+        )
+        return GitHubObservation(
+            dependency=dep,
+            observed_at=NOW,
+            outcome=status,
+            runs=(WorkflowRunObservation(execution=identity, workflow_id=7, status=status),),
+        )
+
+    engine, conversation, github = make_engine(
+        tmp_path / "s.db",
+        [
+            waiting(pending, failed),
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+        ],
+        (
+            obs(pending, CheckStatus.RUNNING),
+            obs(pending, CheckStatus.SUCCESS),
+            obs(failed, CheckStatus.FAILURE),
+        ),
+    )
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        routed = await engine.tick("E")
+        assert routed.phase == Phase.READY and routed.deferred_dependencies == (pending,)
+        assert routed.next_event == "ci_failed"
+        assert len(conversation.submissions) == 1
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        assert (await engine.tick("E")).phase == Phase.READY
+        assert "verified CI failure" in conversation.submissions[1].text
+
+    run(scenario())
+
+
+def test_elapsed_generation_deadline_and_resume_without_resubmission(tmp_path):
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks), running_polls=5)],
+        retries=RetryPolicy(generation_timeout_seconds=7200),
+    )
+    clock = ManualClock()
+    engine.now = clock.now
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.GENERATING)
+        clock.advance(1800)
+        for _ in range(3):
+            assert (await engine.tick("E")).control == Control.ACTIVE
+        clock.advance(5401)
+        paused = await engine.tick("E")
+        assert paused.control == Control.PAUSED and "deadline" in paused.diagnostic
+        engine.resume("E")
+        await until(engine, lambda s: s.phase == Phase.READY)
+        assert len(conversation.submissions) == 1
+
+    run(scenario())
+
+
+def test_github_deadline_is_persisted_and_does_not_claim_verified_timeout(tmp_path):
+    dep = WorkflowRun(repository="owner/repo", run_id=1, attempt=1, head_sha=A)
+    identity = ExecutionIdentity(repository=dep.repository, run_id=1, attempt=1, head_sha=A)
+    observation = GitHubObservation(
+        dependency=dep,
+        observed_at=NOW,
+        outcome=CheckStatus.RUNNING,
+        runs=(
+            WorkflowRunObservation(execution=identity, workflow_id=7, status=CheckStatus.RUNNING),
+        ),
+    )
+    engine, conversation, github = make_engine(
+        tmp_path / "s.db",
+        [waiting(dep), lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks))],
+        (observation,),
+        retries=RetryPolicy(github_timeout_seconds=1800),
+    )
+    clock = ManualClock()
+    engine.now = clock.now
+    original = github.observe
+
+    async def fresh(d):
+        return (await original(d)).model_copy(update={"observed_at": clock.now()})
+
+    github.observe = fresh
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        clock.advance(1801)
+        restarted = Engine(
+            SQLiteStore(tmp_path / "s.db"),
+            conversation,
+            github,
+            ScriptVerifier(),
+            AgentServices(),
+            AgentServices(),
+            now=clock.now,
+        )
+        state = await restarted.tick("E")
+        assert state.phase == Phase.READY and state.next_event == "dependency_deadline"
+        assert state.event_verification is None
+        await until(restarted, lambda s: s.phase == Phase.READY and s.stagnant_cycles > 0)
+        assert "outcome is still unverified" in conversation.submissions[1].text
+
+    run(scenario())
+
+
+def test_raw_malformed_response_uses_bounded_correction(tmp_path):
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [
+            lambda p: ScriptedReply(raw_message="No structured footer"),
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+        ],
+    )
+    state = run(until(engine, lambda s: s.phase == Phase.READY and s.stagnant_cycles == 1))
+    assert state.control == Control.ACTIVE and len(conversation.submissions) == 2
+    correction = conversation.submissions[1].text
+    assert "Return only the corrected structured response" in correction
+    assert "Reassess the current project" not in correction
+
+
+def test_retrieval_failure_retries_with_persisted_backoff_without_resubmission(tmp_path):
+    from dev_orchestrator.contracts.v1 import FailureCode, ProviderFailure
+
+    failure = ProviderFailure(code=FailureCode.RATE_LIMITED, message="Rate limited", retryable=True)
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [
+            lambda p: ScriptedReply(
+                report=report(p, next_tasks=planning().tasks), retrieval_failures=(failure, failure)
+            )
+        ],
+    )
+    # Configure real backoff on this persisted execution.
+    state = engine.store.load("E")
+    owner = "test"
+    engine.store.acquire("P", owner, 60)
+    engine.store.commit(
+        state.model_copy(
+            update={"retries": RetryPolicy(retry_initial_seconds=2, retry_max_seconds=8)}
+        ),
+        owner=owner,
+        kind="test.policy",
+    )
+    engine.store.release("P", owner)
+    clock = ManualClock()
+    engine.now = clock.now
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.GENERATING)
+        first = await engine.tick("E")
+        assert first.failures == 1 and (first.retry_at - clock.now()).total_seconds() == 2
+        assert (await engine.tick("E")).revision == first.revision
+        clock.advance(2)
+        second = await engine.tick("E")
+        assert second.failures == 2 and (second.retry_at - clock.now()).total_seconds() == 4
+        clock.advance(4)
+        await until(engine, lambda s: s.phase == Phase.READY)
+        assert len(conversation.submissions) == 1
+
+    run(scenario())
+
+
+def test_submission_transport_timeout_reconciles_without_replay(tmp_path):
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks))],
+        retries=RetryPolicy(transport_timeout_seconds=0.02),
+    )
+    original = conversation.submit
+
+    async def slow_ack(cid, prompt):
+        await original(cid, prompt)
+        await asyncio.sleep(1)
+
+    conversation.submit = slow_ack
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.SUBMITTING)
+        uncertain = await engine.tick("E")
+        assert uncertain.phase == Phase.SUBMITTING and uncertain.reconciliations == 1
+        await until(engine, lambda s: s.phase == Phase.READY)
+        assert len(conversation.submissions) == 1
+
+    run(scenario())
+
+
+def test_dynamic_pr_evidence_requires_approved_check_and_merge(tmp_path):
+    target = GitHubTarget(repository="owner/repo", pull_request=987)
+    dep = PostMergeValidation(target=target, merge_commit=M)
+    observation = GitHubObservation(
+        dependency=dep,
+        observed_at=NOW,
+        outcome=CheckStatus.SUCCESS,
+        pull_request=PullRequestObservation(
+            target=target,
+            state=PullRequestState.MERGED,
+            merge_status=MergeStatus.MERGED,
+            head_sha=A,
+            merge_commit=M,
+        ),
+        checks=(Check(name="tests", status=CheckStatus.SUCCESS, head_sha=M),),
+    )
+    evidence = AcceptanceEvidence(
+        evidence_id="ev",
+        criterion_id="C1",
+        source="https://github.com/owner/repo/pull/987",
+        head_sha=M,
+        result=EvidenceResult.PASSED,
+        observed_at=NOW,
+    )
+    engine, _, _ = make_engine(
+        tmp_path / "s.db",
+        [
+            waiting(dep),
+            lambda p: ScriptedReply(
+                report=report(
+                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                )
+            ),
+        ],
+        (observation,),
+        policy=AuthorizationPolicy(
+            evidence_rules={"C1": EvidenceRule(repositories=("owner/repo",), checks=("tests",))}
+        ),
+    )
+    state = run(until(engine, lambda s: s.phase == Phase.COMPLETE))
+    assert state.control == Control.ACTIVE and engine.store.evidence("E") == (evidence,)
+
+
+def test_provider_retry_after_is_respected_even_above_budget(tmp_path):
+    from dev_orchestrator.contracts.v1 import FailureCode, ProviderError, ProviderFailure
+
+    engine, conversation, _ = make_engine(tmp_path / "s.db", [])
+    clock = ManualClock()
+    engine.now = clock.now
+
+    async def limited(*, session_key):
+        raise ProviderError(
+            ProviderFailure(
+                code=FailureCode.RATE_LIMITED,
+                message="Wait",
+                retryable=True,
+                retry_after_seconds=120,
+            )
+        )
+
+    conversation.open = limited
+    state = run(engine.tick("E"))
+    assert state.control == Control.PAUSED and state.retry_at > clock.now()
+    engine.resume("E")
+    delayed = run(engine.tick("E"))
+    assert delayed.conversation is None and delayed.retry_at > clock.now()
+
+
+def test_invalid_response_failure_with_raw_text_can_be_corrected(tmp_path):
+    from dev_orchestrator.contracts.v1 import (
+        AgentResponse,
+        FailureCode,
+        ProviderFailure,
+        ResponseStatus,
+    )
+
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+            lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
+        ],
+    )
+    original = conversation.retrieve
+
+    async def raw(cid, rid):
+        if len(conversation.submissions) == 1:
+            return AgentResponse(
+                conversation_id=cid,
+                request_id=rid,
+                status=ResponseStatus.FAILED,
+                text="Broken JSON",
+                failure=ProviderFailure(
+                    code=FailureCode.INVALID_RESPONSE, message="Cannot parse", retryable=False
+                ),
+            )
+        return await original(cid, rid)
+
+    conversation.retrieve = raw
+    run(until(engine, lambda s: s.phase == Phase.READY and s.stagnant_cycles == 1))
+    assert len(conversation.submissions) == 2
+
+
+def test_legacy_exact_sources_do_not_grant_new_permissions():
+    policy = AuthorizationPolicy.model_validate({"criterion_sources": {"C1": [SOURCE]}})
+    assert not policy.evidence_rules
+    assert policy.legacy_criterion_sources["C1"] == (SOURCE,)
+
+
+def test_generation_can_poll_beyond_old_count_limit(tmp_path):
+    engine, conversation, _ = make_engine(
+        tmp_path / "s.db",
+        [lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks), running_polls=130)],
+        retries=RetryPolicy(generation_timeout_seconds=7200),
+    )
+    clock = ManualClock()
+    engine.now = clock.now
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.GENERATING)
+        for _ in range(130):
+            state = await engine.tick("E")
+            assert state.control == Control.ACTIVE and state.phase == Phase.GENERATING
+        clock.advance(1800)
+        await until(engine, lambda s: s.phase == Phase.READY)
+        assert len(conversation.submissions) == 1
+
+    run(scenario())

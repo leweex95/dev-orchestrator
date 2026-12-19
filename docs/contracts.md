@@ -8,7 +8,7 @@ The source of truth is the versioned models in `contracts/base_v1.py`, `github_v
 
 `ProviderFailure` carries a machine-readable code, retryability and submission certainty. Adapters may raise `ProviderError` with that value. Retryability alone does not establish that a submission was never accepted.
 
-D1 implements `ResponseValidator`, `PromptGenerator` and `StrategicPrioritizer`. Prompts carry request, objective and milestone IDs and outstanding criterion references. Completed responses carry matching IDs and a validated report. See [agent communication](agent-communication.md) for semantic validation, correction budgets and prompt events.
+D1 implements `ResponseValidator`, `PromptGenerator` and `StrategicPrioritizer`. Prompts carry request, objective and milestone IDs and outstanding criterion references. Completed responses carry matching IDs and either raw text or a parsed report. D1 validates raw text before the coordinator consumes it. See [agent communication](agent-communication.md) for semantic validation, correction budgets and prompt events.
 
 ### Required response footer
 
@@ -60,7 +60,7 @@ An omitted attempt means the latest observed attempt. Each workflow observation 
 
 `AcceptanceEvidence` links a result and source to a criterion and optional head SHA. `ExecutionCheckpoint` retains state and roadmap revisions, current milestone definitions, unresolved criteria, architectural decisions, active blockers, pending dependencies, completed task IDs, evidence IDs and next task IDs. Its summary provides compact progress context.
 
-D3 implements `StateStore`, `EventStore` and `PlanningStore`. State and roadmap saves use compare-and-swap revisions. A new revision starts at zero and updates increment by one. Event IDs and history IDs are idempotent and conflicting duplicates are rejected. Event reads use sequence order. Planning history reads use bounded pages. Separate writes can fail independently, so D3 must reconcile partial writes during recovery.
+D3 uses a transactional SQLite store and exposes the shared coordinator through `CoordinatorAdapter`. The store combines the state, event and planning writes in one transaction. State and roadmap saves use compare-and-swap revisions. A new revision starts at zero and updates increment by one. Event IDs and history IDs are idempotent and conflicting duplicates are rejected. Event reads use sequence order. Planning history reads use bounded pages. Separate writes can fail independently, so D3 must reconcile partial writes during recovery.
 
 ## Context and configuration
 
@@ -71,3 +71,12 @@ Generate the roadmap with `dev-orchestrator roadmap planning/active-roadmap.json
 ## Compatibility
 
 Preserve v1 field meanings and wire behavior after D0 acceptance. Breaking changes require a new version, migration guidance and compatibility tests. Coordinate shared changes with D1, D2 and D3 owners.
+
+## D3 acceptance extensions
+
+Checks may include their commit identity in `head_sha`. D3 requires this field
+for named acceptance checks. D2 supplies workflow run metadata for workflow
+job evidence and verifies results against the selected commit. Provider
+failures may include `retry_after_seconds`. D3 persists retry delays and
+reconciles uncertain submissions before retrying. See [core engine](core-engine.md)
+for evidence rules, attachment and deadline behavior.

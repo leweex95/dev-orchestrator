@@ -26,11 +26,11 @@ class ConversationProvider(Protocol):
         ...
 
     async def retrieve(self, conversation_id: str, request_id: str) -> AgentResponse:
-        """Read generation progress or the validated completed response."""
+        """Return progress or completed text. Raw text may lack a parsed report for D1 repair."""
         ...
 
     async def reconcile(self, conversation_id: str, request_id: str) -> SubmissionReceipt:
-        """Resolve uncertain submission without sending another prompt."""
+        """Resolve delivery without submitting. NOT_SUBMITTED must be definitive."""
         ...
 
 

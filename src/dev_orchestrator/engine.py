@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 from contextlib import suppress
+from datetime import timedelta
 from uuid import uuid4
 
 from .agent import AgentServices, make_context_package
@@ -29,7 +30,10 @@ from .contracts.providers import ConversationProvider, GitHubProvider
 from .contracts.roadmap_v1 import ActiveRoadmap, ExecutionCheckpoint
 from .contracts.v1 import (
     AgentState,
+    ConversationReference,
+    FailureCode,
     ProviderError,
+    ProviderFailure,
     ResponseStatus,
     SubmissionCertainty,
 )
@@ -97,6 +101,7 @@ class Engine:
         *,
         context_max_bytes: int = 32768,
         prioritizer: StrategicPrioritizer | None = None,
+        now=utc_now,
     ):
         self.store = store
         self.conversation = conversation
@@ -106,6 +111,7 @@ class Engine:
         self.validator = validator
         self.prioritizer = prioritizer or AgentServices()
         self.context_max_bytes = context_max_bytes
+        self.now = now
         if context_max_bytes < 1:
             raise ValueError("context budget must be positive")
 
@@ -116,6 +122,7 @@ class Engine:
         *,
         policy: AuthorizationPolicy | None = None,
         retries: RetryPolicy | None = None,
+        attachment: ConversationReference | None = None,
     ) -> EngineState:
         roadmap = ActiveRoadmap.model_validate(roadmap.model_dump())
         if not roadmap.objectives or not roadmap.milestones:
@@ -127,6 +134,7 @@ class Engine:
             product=roadmap.product,
             policy=policy or AuthorizationPolicy(),
             retries=retries or RetryPolicy(),
+            attachment=attachment,
         )
         self.store.initialize(state, roadmap)
         return state
@@ -212,7 +220,23 @@ class Engine:
         return self.control(execution_id, Control.PAUSED)
 
     def resume(self, execution_id: str) -> EngineState:
-        return self.control(execution_id, Control.ACTIVE)
+        state = self.control(execution_id, Control.ACTIVE)
+        if state.phase == Phase.GENERATING and state.generation_deadline:
+            owner = str(uuid4())
+            self.store.acquire(state.product, owner, state.retries.lease_seconds)
+            try:
+                state = self.store.load(execution_id)
+                if state.generation_deadline and self.now() >= state.generation_deadline:
+                    return self._commit(
+                        state,
+                        owner,
+                        "generation.extended",
+                        generation_deadline=self.now()
+                        + timedelta(seconds=state.retries.generation_timeout_seconds),
+                    )
+            finally:
+                self.store.release(state.product, owner)
+        return state
 
     def stop(self, execution_id: str) -> EngineState:
         return self.control(execution_id, Control.STOPPED)
@@ -334,6 +358,8 @@ class Engine:
             state = self.store.load(execution_id)
             if state.control != Control.ACTIVE or state.phase == Phase.COMPLETE:
                 return state
+            if state.retry_at and self.now() < state.retry_at:
+                return state
             try:
                 if state.phase == Phase.READY:
                     return await self._ready(state, owner)
@@ -344,7 +370,22 @@ class Engine:
                 if state.phase == Phase.MONITORING:
                     return await self._monitor(state, owner)
             except ProviderError as exc:
-                if exc.failure.submission == SubmissionCertainty.UNCERTAIN:
+                if (
+                    exc.failure.retry_after_seconds is not None
+                    and exc.failure.retry_after_seconds > state.retries.retry_max_seconds
+                ):
+                    return self._commit(
+                        state,
+                        owner,
+                        "provider.paused",
+                        control=Control.PAUSED,
+                        retry_at=self.now() + timedelta(seconds=exc.failure.retry_after_seconds),
+                        diagnostic="Provider retry delay exceeds configured budget",
+                    )
+                if (
+                    state.phase == Phase.SUBMITTING
+                    and exc.failure.submission == SubmissionCertainty.UNCERTAIN
+                ):
                     attempts = state.reconciliations + 1
                     if attempts >= state.retries.reconciliation:
                         return self._pause(state, owner, "Uncertain submission budget exhausted")
@@ -354,6 +395,7 @@ class Engine:
                         "provider.uncertain",
                         phase=Phase.SUBMITTING,
                         reconciliations=attempts,
+                        retry_at=self._retry_time(state, attempts, exc.failure.retry_after_seconds),
                         diagnostic=exc.failure.code.value,
                     )
                 failures = state.failures + 1
@@ -364,11 +406,36 @@ class Engine:
                     owner,
                     "provider.retry",
                     failures=failures,
+                    retry_at=self._retry_time(state, failures, exc.failure.retry_after_seconds),
                     diagnostic=exc.failure.code.value,
                 )
             return state
         finally:
             await self._release(heartbeat, state.product, owner)
+
+    def _retry_time(self, state, attempt, retry_after=None):
+        delay = min(
+            state.retries.retry_max_seconds,
+            state.retries.retry_initial_seconds * 2 ** min(attempt - 1, 20),
+        )
+        return self.now() + timedelta(seconds=max(delay, retry_after or 0))
+
+    async def _io(self, operation, state, *, submitting=False):
+        try:
+            return await asyncio.wait_for(operation, state.retries.transport_timeout_seconds)
+        except TimeoutError as exc:
+            raise ProviderError(
+                ProviderFailure(
+                    code=FailureCode.TIMEOUT,
+                    message="Provider transport timed out",
+                    retryable=True,
+                    submission=(
+                        SubmissionCertainty.UNCERTAIN
+                        if submitting
+                        else SubmissionCertainty.NOT_SUBMITTED
+                    ),
+                )
+            ) from exc
 
     async def _ready(self, state, owner):
         roadmap = self.store.roadmap(state.product)
@@ -382,10 +449,31 @@ class Engine:
                 diagnostic="All acceptance criteria have verified evidence.",
             )
         if not state.conversation:
-            conversation = await self.conversation.open(
-                session_key=f"{state.execution_id}:{state.conversation_generation}"
+            if state.attachment:
+                try:
+                    conversation = await self._io(self.conversation.attach(state.attachment), state)
+                except KeyError:
+                    return self._pause(state, owner, "Existing conversation was not found")
+                if (
+                    state.attachment.conversation_id
+                    and conversation.conversation_id != state.attachment.conversation_id
+                ) or (state.attachment.url and conversation.url != state.attachment.url):
+                    return self._pause(state, owner, "Attached conversation identity mismatch")
+            else:
+                conversation = await self._io(
+                    self.conversation.open(
+                        session_key=f"{state.execution_id}:{state.conversation_generation}"
+                    ),
+                    state,
+                )
+            return self._commit(
+                state,
+                owner,
+                "conversation.attached" if state.attachment else "conversation.opened",
+                conversation=conversation,
+                failures=0,
+                retry_at=None,
             )
-            return self._commit(state, owner, "conversation.opened", conversation=conversation)
         checkpoint = ExecutionCheckpoint(
             checkpoint_id=str(uuid4()),
             execution_id=state.execution_id,
@@ -420,7 +508,7 @@ class Engine:
                 "change scope without explicit authorization."
             )
             if state.event_detail:
-                detail += "\nOperator resolution: " + state.event_detail
+                detail += "\nEvent detail: " + state.event_detail
             event = PromptEvent(kind, state.event_verification, detail)
             request_id = str(uuid4())
             ranked = self.prioritizer.prioritize(context)
@@ -439,6 +527,7 @@ class Engine:
             task_id=task_id,
             event_detail="",
             receipt=None,
+            generation_deadline=None,
             diagnostic="Prompt intent persisted",
         )
 
@@ -447,12 +536,14 @@ class Engine:
             return self._pause(state, owner, "Missing durable submission intent")
         cid, prompt = state.conversation.conversation_id, state.prompt
         # Always reconcile the durable intent first, including after a crash during submit.
-        receipt = await self.conversation.reconcile(cid, prompt.request_id)
+        receipt = await self._io(self.conversation.reconcile(cid, prompt.request_id), state)
         if receipt.conversation_id != cid or receipt.request_id != prompt.request_id:
             return self._pause(state, owner, "Mismatched reconciliation")
         submitted = receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
         if submitted:
-            receipt = await self.conversation.submit(cid, prompt)
+            if receipt.failure and not receipt.failure.retryable:
+                raise ProviderError(receipt.failure)
+            receipt = await self._io(self.conversation.submit(cid, prompt), state, submitting=True)
         if receipt.conversation_id != cid or receipt.request_id != prompt.request_id:
             return self._pause(state, owner, "Mismatched submission receipt")
         if receipt.certainty == SubmissionCertainty.ACCEPTED:
@@ -465,7 +556,32 @@ class Engine:
                 reconciliations=0,
                 failures=0,
                 generation_polls=0,
+                generation_deadline=self.now()
+                + timedelta(seconds=state.retries.generation_timeout_seconds),
+                retry_at=None,
             )
+        if receipt.failure and receipt.certainty == SubmissionCertainty.NOT_SUBMITTED:
+            raise ProviderError(receipt.failure)
+        if receipt.failure and not receipt.failure.retryable:
+            return self._commit(
+                state,
+                owner,
+                "submission.paused",
+                receipt=receipt,
+                control=Control.PAUSED,
+                diagnostic="Submission requires provider intervention; reconcile before resuming",
+            )
+        if receipt.failure and receipt.failure.retry_after_seconds is not None:
+            if receipt.failure.retry_after_seconds > state.retries.retry_max_seconds:
+                return self._commit(
+                    state,
+                    owner,
+                    "submission.paused",
+                    receipt=receipt,
+                    control=Control.PAUSED,
+                    retry_at=self.now() + timedelta(seconds=receipt.failure.retry_after_seconds),
+                    diagnostic="Provider retry delay exceeds configured budget",
+                )
         attempts = state.reconciliations + (
             0 if submitted and receipt.certainty == SubmissionCertainty.UNCERTAIN else 1
         )
@@ -479,14 +595,32 @@ class Engine:
             "submission.uncertain",
             receipt=receipt,
             reconciliations=attempts,
+            retry_at=self._retry_time(
+                state,
+                attempts + 1,
+                receipt.failure.retry_after_seconds if receipt.failure else None,
+            ),
             diagnostic="Awaiting submission reconciliation",
         )
 
     async def _retrieve(self, state, owner):
         if not state.conversation or not state.prompt:
             return self._pause(state, owner, "Missing pending request")
-        response = await self.conversation.retrieve(
-            state.conversation.conversation_id, state.prompt.request_id
+        if not state.generation_deadline:
+            checkpoint = self.store.checkpoint(state.checkpoint_id) if state.checkpoint_id else None
+            start = checkpoint.created_at if checkpoint else self.now()
+            return self._commit(
+                state,
+                owner,
+                "generation.deadline.initialized",
+                generation_deadline=start
+                + timedelta(seconds=state.retries.generation_timeout_seconds),
+            )
+        if state.generation_deadline and self.now() >= state.generation_deadline:
+            return self._pause(state, owner, "Conversation generation deadline expired")
+        response = await self._io(
+            self.conversation.retrieve(state.conversation.conversation_id, state.prompt.request_id),
+            state,
         )
         if (response.conversation_id, response.request_id) != (
             state.conversation.conversation_id,
@@ -494,20 +628,18 @@ class Engine:
         ):
             return self._pause(state, owner, "Mismatched conversational response")
         if response.status == ResponseStatus.RUNNING:
-            polls = state.generation_polls + 1
-            if polls >= state.retries.generation_polls:
-                return self._pause(state, owner, "Conversation generation polling budget exhausted")
-            return self.store.commit(
-                _updated(state, generation_polls=polls),
-                owner=owner,
-                kind="generation.pending",
-                data={"poll": polls},
-            )
+            if state.failures or state.retry_at:
+                return self._commit(state, owner, "generation.pending", failures=0, retry_at=None)
+            return state
         if response.status == ResponseStatus.FAILED:
             failure = response.failure
-            return self._pause(
-                state, owner, f"Generation failed: {failure.code if failure else 'unknown'}"
-            )
+            if failure and failure.code == FailureCode.INVALID_RESPONSE and response.text:
+                pass  # The transport recovered raw text. D1 can request a corrected footer.
+            elif failure:
+                raise ProviderError(failure)
+            else:
+                return self._pause(state, owner, "Generation failed without failure details")
+        state = _updated(state, failures=0, retry_at=None)
         from .contracts.response_protocol import format_agent_message
 
         message = (
@@ -534,6 +666,8 @@ class Engine:
                 receipt=None,
                 corrections=state.corrections + 1,
                 reconciliations=0,
+                generation_deadline=None,
+                retry_at=None,
             )
         report = attempt.response.report
         if not report:
@@ -667,19 +801,28 @@ class Engine:
                 phase=Phase.MONITORING,
                 report=report,
                 dependencies=tuple(deps),
+                dependency_deadlines={
+                    dep.model_dump_json(): state.dependency_deadlines.get(
+                        dep.model_dump_json(),
+                        self.now() + timedelta(seconds=state.retries.github_timeout_seconds),
+                    )
+                    for dep in deps
+                },
                 candidate_evidence=candidates,
                 deferred_dependencies=(),
                 corrections=0,
                 stagnant_cycles=cycles,
                 receipt=None,
+                retry_at=None,
                 diagnostic="Waiting for GitHub verification",
             )
         return await self._advance(state, owner, report, candidates)
 
     async def _verified(self, dependency, observation, max_age_seconds):
+        observation = GitHubObservation.model_validate(observation.model_dump())
         if observation.dependency != dependency:
             raise ValueError("Observation does not match registered dependency")
-        age = (utc_now() - observation.observed_at).total_seconds()
+        age = (self.now() - observation.observed_at).total_seconds()
         if age > max_age_seconds or age < -30:
             raise ValueError("GitHub observation is stale or has an invalid timestamp")
         verification = self.verifier.verify(dependency, observation)
@@ -700,19 +843,39 @@ class Engine:
         return verification
 
     async def _monitor(self, state, owner, *, incoming=None, event_id=None):
+        if any(d.model_dump_json() not in state.dependency_deadlines for d in state.dependencies):
+            checkpoint = self.store.checkpoint(state.checkpoint_id) if state.checkpoint_id else None
+            start = checkpoint.created_at if checkpoint else self.now()
+            deadlines = dict(state.dependency_deadlines)
+            for dep in state.dependencies:
+                deadlines.setdefault(
+                    dep.model_dump_json(),
+                    start + timedelta(seconds=state.retries.github_timeout_seconds),
+                )
+            return self._commit(
+                state,
+                owner,
+                "github.deadlines.initialized",
+                dependency_deadlines=deadlines,
+                event_id=event_id,
+            )
         observations = []
         results = []
+        expired = None
         try:
             for dependency in state.dependencies:
                 observation = (
                     incoming
                     if incoming and incoming.dependency == dependency
-                    else await self.github.observe(dependency)
+                    else await self._io(self.github.observe(dependency), state)
                 )
                 verification = await self._verified(
                     dependency, observation, state.retries.observation_max_age_seconds
                 )
                 observations.append((dependency, observation, verification))
+                deadline = state.dependency_deadlines.get(dependency.model_dump_json())
+                if verification.outcome not in TERMINAL and deadline and self.now() >= deadline:
+                    expired = expired or dependency
                 if verification.outcome in TERMINAL:
                     results.append(
                         DependencyResult(
@@ -721,15 +884,21 @@ class Engine:
                             verification=verification,
                         )
                     )
+                    if verification.outcome in FAILURE:
+                        break
         except (ValueError, KeyError) as exc:
             return self._pause(state, owner, f"Invalid GitHub evidence: {str(exc)[:300]}")
+        if expired and not any(r.verification.outcome in FAILURE for r in results):
+            return self._dependency_deadline(state, owner, expired, event_id)
         signature = tuple(
             hashlib.sha256(
                 (dep.model_dump_json() + ver.model_dump_json(exclude={"evaluated_at"})).encode()
             ).hexdigest()
             for dep, _, ver in observations
         )
-        if len(results) != len(state.dependencies):
+        if not any(r.verification.outcome in FAILURE for r in results) and len(results) != len(
+            state.dependencies
+        ):
             uncertain = any(
                 ver.outcome
                 in (
@@ -778,7 +947,15 @@ class Engine:
         # Successful outcomes each receive their own follow-up. After a failure,
         # re-observe the remaining dependencies following the corrective response.
         followups = tuple(v for _, v in routes[1:]) if not failed else ()
-        deferred = tuple(r.dependency for r in ordered[1:]) if failed else ()
+        deferred = (
+            tuple(d for d in state.dependencies if d != selected.dependency) if failed else ()
+        )
+        deadlines = dict(state.dependency_deadlines)
+        if not failed:
+            for dep in state.dependencies:
+                deadlines.pop(dep.model_dump_json(), None)
+        else:
+            deadlines.pop(selected.dependency.model_dump_json(), None)
         return self._commit(
             state,
             owner,
@@ -791,9 +968,35 @@ class Engine:
             event_verification=verification,
             followups=followups,
             deferred_dependencies=deferred,
+            dependency_deadlines=deadlines,
             github_failures=attempts,
+            failures=0,
+            retry_at=None,
             observation_signatures=(),
             diagnostic=f"Verified {verification.outcome.value}: {verification.dependency.kind}",
+        )
+
+    def _dependency_deadline(self, state, owner, dependency, event_id):
+        attempts = state.github_failures + 1
+        if attempts >= state.retries.failures:
+            return self._pause(state, owner, "GitHub waiting deadline budget exhausted")
+        deadlines = dict(state.dependency_deadlines)
+        deadlines.pop(dependency.model_dump_json(), None)
+        return self._commit(
+            state,
+            owner,
+            "github.deadline",
+            event_id=event_id,
+            phase=Phase.READY,
+            dependencies=(),
+            dependency_deadlines=deadlines,
+            deferred_dependencies=tuple(d for d in state.dependencies if d != dependency),
+            next_event=EventKind.DEPENDENCY_DEADLINE.value,
+            event_verification=None,
+            event_detail="Pending dependency (outcome unverified): " + dependency.model_dump_json(),
+            github_failures=attempts,
+            observation_signatures=(),
+            diagnostic="GitHub observation deadline expired",
         )
 
     @staticmethod
@@ -861,6 +1064,7 @@ class Engine:
             return self._commit(state, owner, "completed", phase=Phase.COMPLETE)
         allowed = {c.criterion_id for c in unresolved}
         verified_sources = set()
+        verified_observations = []
         required_targets = {
             r.dependency.target
             for r in state.results
@@ -878,7 +1082,7 @@ class Engine:
                 ):
                     continue
                 try:
-                    fresh = await self.github.observe(result.dependency)
+                    fresh = await self._io(self.github.observe(result.dependency), state)
                     checked = await self._verified(
                         result.dependency, fresh, state.retries.observation_max_age_seconds
                     )
@@ -892,6 +1096,7 @@ class Engine:
                     and self._same_execution(result.observation, fresh)
                 ):
                     verified_sources.update(original_sources)
+                    verified_observations.append(fresh)
                     if isinstance(result.dependency, PostMergeValidation):
                         verified_merges[result.dependency.target] = fresh.pull_request.merge_commit
         if not required_targets <= verified_merges.keys():
@@ -905,7 +1110,11 @@ class Engine:
                 and evidence.criterion_id in allowed
                 and evidence.criterion_id not in existing
                 and evidence.evidence_id not in seen_ids
-                and evidence.source in state.policy.criterion_sources.get(evidence.criterion_id, ())
+                and self._authorized_evidence(
+                    state.policy.evidence_rules.get(evidence.criterion_id),
+                    evidence,
+                    verified_observations,
+                )
                 and evidence.head_sha
                 and (not required_targets or evidence.head_sha in verified_merges.values())
                 and (evidence.source, evidence.head_sha) in verified_sources
@@ -1002,6 +1211,49 @@ class Engine:
         )
 
     @staticmethod
+    def _authorized_evidence(rule, evidence, observations):
+        if not rule or not evidence.head_sha:
+            return False
+        for observation in observations:
+            if (evidence.source, evidence.head_sha) not in dependency_sources(observation):
+                continue
+            dep = observation.dependency
+            repository = (
+                dep.target.repository
+                if isinstance(dep, (PullRequestChecks, PostMergeValidation))
+                else dep.repository
+            )
+            if repository.casefold() not in {r.casefold() for r in rule.repositories}:
+                continue
+            if isinstance(dep, (WorkflowRun, WorkflowJob)) and not rule.workflow_ids:
+                continue
+            if any(
+                not (matches := [c for c in observation.checks if c.name == name])
+                or any(
+                    c.status != CheckStatus.SUCCESS or c.head_sha != evidence.head_sha
+                    for c in matches
+                )
+                for name in rule.checks
+            ):
+                continue
+            if rule.workflow_ids and not any(
+                run.workflow_id in rule.workflow_ids
+                and run.status == CheckStatus.SUCCESS
+                and run.execution.head_sha == evidence.head_sha
+                and (
+                    not isinstance(dep, (WorkflowRun, WorkflowJob))
+                    or (
+                        run.execution.run_id == dep.run_id
+                        and (not dep.attempt or run.execution.attempt == dep.attempt)
+                    )
+                )
+                for run in observation.runs
+            ):
+                continue
+            return True
+        return False
+
+    @staticmethod
     def _same_execution(previous, current):
         def identities(observation):
             return {
@@ -1066,4 +1318,5 @@ class Engine:
                 return state
             if max_steps is not None and steps >= max_steps:
                 return state
-            await asyncio.sleep(interval)
+            delay = max(0, (state.retry_at - self.now()).total_seconds()) if state.retry_at else 0
+            await asyncio.sleep(max(interval, delay))

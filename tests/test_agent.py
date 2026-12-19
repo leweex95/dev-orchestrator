@@ -125,7 +125,12 @@ def test_verified_continuations(context, now, target, kind, status, dependency_k
 
 @pytest.mark.parametrize(
     "kind",
-    [EventKind.MALFORMED_RESPONSE, EventKind.BLOCKER_RESOLVED, EventKind.MILESTONE_AUDIT],
+    [
+        EventKind.MALFORMED_RESPONSE,
+        EventKind.BLOCKER_RESOLVED,
+        EventKind.MILESTONE_AUDIT,
+        EventKind.DEPENDENCY_DEADLINE,
+    ],
 )
 def test_operational_prompts(context, kind):
     prompt = AgentServices().generate(

@@ -138,6 +138,19 @@
           "title": "Message",
           "type": "string"
         },
+        "retry_after_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retry After Seconds"
+        },
         "retryable": {
           "title": "Retryable",
           "type": "boolean"

@@ -21,7 +21,7 @@ from .contracts.v1 import (
 )
 from .contracts.verification import GitHubVerification
 from .contracts.work_v1 import AcceptanceEvidence
-from .engine_models import AuthorizationPolicy, EngineState, RetryPolicy
+from .engine_models import AuthorizationPolicy, EngineState, EvidenceRule, RetryPolicy
 
 SCHEMAS = {
     "acceptance-evidence": AcceptanceEvidence,
@@ -36,6 +36,7 @@ SCHEMAS = {
     "execution-checkpoint": ExecutionCheckpoint,
     "execution-state": ExecutionState,
     "engine-state": EngineState,
+    "evidence-rule": EvidenceRule,
     "github-dependencies": GitHubDependencies,
     "github-observation": GitHubObservation,
     "github-verification": GitHubVerification,

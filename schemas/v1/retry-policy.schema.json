@@ -16,10 +16,27 @@
       "type": "integer"
     },
     "generation_polls": {
-      "default": 120,
-      "maximum": 10000,
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Generation Polls"
+    },
+    "generation_timeout_seconds": {
+      "default": 7200,
       "minimum": 1,
-      "title": "Generation Polls",
+      "title": "Generation Timeout Seconds",
+      "type": "integer"
+    },
+    "github_timeout_seconds": {
+      "default": 3600,
+      "minimum": 1,
+      "title": "Github Timeout Seconds",
       "type": "integer"
     },
     "lease_seconds": {
@@ -47,6 +64,24 @@
       "minimum": 1,
       "title": "Reconciliation",
       "type": "integer"
+    },
+    "retry_initial_seconds": {
+      "default": 2,
+      "minimum": 0,
+      "title": "Retry Initial Seconds",
+      "type": "number"
+    },
+    "retry_max_seconds": {
+      "default": 60,
+      "minimum": 0,
+      "title": "Retry Max Seconds",
+      "type": "number"
+    },
+    "transport_timeout_seconds": {
+      "default": 60,
+      "exclusiveMinimum": 0,
+      "title": "Transport Timeout Seconds",
+      "type": "number"
     }
   },
   "title": "RetryPolicy",

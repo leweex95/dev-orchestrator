@@ -31,12 +31,14 @@ class ScriptedReply:
     uncertain_submission: bool = False
     reconciliation_polls: int = 0
     failure: ProviderFailure | None = None
+    raw_message: str | None = None
+    retrieval_failures: tuple[ProviderFailure, ...] = ()
 
     def __post_init__(self) -> None:
         if self.running_polls < 0 or self.reconciliation_polls < 0:
             raise ValueError("poll counts must be nonnegative")
-        if self.failure and self.report:
-            raise ValueError("a scripted reply cannot contain both a report and a failure")
+        if sum(x is not None for x in (self.failure, self.report, self.raw_message)) > 1:
+            raise ValueError("a scripted reply must select one response form")
 
 
 class FakeConversationProvider:
@@ -50,6 +52,7 @@ class FakeConversationProvider:
         self._remaining: dict[tuple[str, str], int] = {}
         self._receipts: dict[tuple[str, str], SubmissionReceipt] = {}
         self._reconciliations: dict[tuple[str, str], int] = {}
+        self._retrieval_failures: dict[tuple[str, str], deque[ProviderFailure]] = {}
 
     async def open(self, *, session_key: str) -> Conversation:
         if session_key not in self._sessions:
@@ -85,6 +88,7 @@ class FakeConversationProvider:
         self._requests[key] = (prompt, reply)
         self._remaining[key] = reply.running_polls
         self._reconciliations[key] = reply.reconciliation_polls
+        self._retrieval_failures[key] = deque(reply.retrieval_failures)
         receipt = SubmissionReceipt(
             conversation_id=conversation_id,
             request_id=prompt.request_id,
@@ -131,6 +135,13 @@ class FakeConversationProvider:
         prompt, reply = self._requests[key]
         if self._receipts[key].certainty != SubmissionCertainty.ACCEPTED:
             raise ValueError("reconcile uncertain submission before retrieval")
+        if self._retrieval_failures[key]:
+            return AgentResponse(
+                conversation_id=conversation_id,
+                request_id=request_id,
+                status=ResponseStatus.FAILED,
+                failure=self._retrieval_failures[key].popleft(),
+            )
         if self._remaining[key] > 0:
             self._remaining[key] -= 1
             return AgentResponse(
@@ -144,6 +155,13 @@ class FakeConversationProvider:
                 request_id=request_id,
                 status=ResponseStatus.FAILED,
                 failure=reply.failure,
+            )
+        if reply.raw_message is not None:
+            return AgentResponse(
+                conversation_id=conversation_id,
+                request_id=request_id,
+                status=ResponseStatus.COMPLETED,
+                text=reply.raw_message,
             )
         if reply.report:
             report = reply.report

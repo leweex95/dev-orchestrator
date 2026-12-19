@@ -3,13 +3,32 @@
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field, model_validator
 
-from .contracts.base_v1 import Contract, Identifier, Versioned
+from .contracts.base_v1 import Contract, Identifier, PositiveId, Repository, Versioned
 from .contracts.github_v1 import GitHubDependency, GitHubObservation, GitHubTarget
-from .contracts.v1 import AgentReport, Blocker, Conversation, Prompt, SubmissionReceipt
+from .contracts.v1 import (
+    AgentReport,
+    Blocker,
+    Conversation,
+    ConversationReference,
+    Prompt,
+    SubmissionReceipt,
+)
 from .contracts.verification import GitHubVerification
 from .contracts.work_v1 import AcceptanceEvidence, ArchitecturalDecision, RoadmapTask
+
+
+class EvidenceRule(Contract):
+    repositories: tuple[Repository, ...]
+    workflow_ids: tuple[PositiveId, ...] = ()
+    checks: tuple[Identifier, ...] = ()
+
+    @model_validator(mode="after")
+    def require_scope(self):
+        if not self.repositories or not (self.workflow_ids or self.checks):
+            raise ValueError("Evidence rules require repositories and workflows or checks")
+        return self
 
 
 class AuthorizationPolicy(Contract):
@@ -20,7 +39,16 @@ class AuthorizationPolicy(Contract):
     scope_changes: bool = False
     post_merge_checks: tuple[Identifier, ...] = ()
     post_merge_workflows: tuple[int, ...] = ()
-    criterion_sources: dict[Identifier, tuple[str, ...]] = Field(default_factory=dict)
+    evidence_rules: dict[Identifier, EvidenceRule] = Field(default_factory=dict)
+    legacy_criterion_sources: dict[Identifier, tuple[str, ...]] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def retain_legacy_sources(cls, value):
+        if isinstance(value, dict) and "criterion_sources" in value:
+            value = dict(value)
+            value["legacy_criterion_sources"] = value.pop("criterion_sources")
+        return value
 
 
 class RetryPolicy(Contract):
@@ -29,8 +57,19 @@ class RetryPolicy(Contract):
     reconciliation: Annotated[int, Field(ge=1, le=20)] = 3
     no_progress: Annotated[int, Field(ge=2, le=50)] = 4
     lease_seconds: Annotated[int, Field(ge=10)] = 300
-    generation_polls: Annotated[int, Field(ge=1, le=10000)] = 120
+    generation_timeout_seconds: Annotated[int, Field(ge=1)] = 7200
+    github_timeout_seconds: Annotated[int, Field(ge=1)] = 3600
+    retry_initial_seconds: Annotated[float, Field(ge=0)] = 2
+    retry_max_seconds: Annotated[float, Field(ge=0)] = 60
+    transport_timeout_seconds: Annotated[float, Field(gt=0)] = 60
     observation_max_age_seconds: Annotated[int, Field(ge=1)] = 300
+    generation_polls: Annotated[int | None, Field(exclude=True)] = None
+
+    @model_validator(mode="after")
+    def validate_delay(self):
+        if self.retry_max_seconds < self.retry_initial_seconds:
+            raise ValueError("Maximum retry delay must cover the initial delay")
+        return self
 
 
 class Phase(StrEnum):
@@ -78,6 +117,10 @@ class EngineState(Versioned):
     github_failures: int = 0
     reconciliations: int = 0
     generation_polls: int = 0
+    generation_deadline: AwareDatetime | None = None
+    dependency_deadlines: dict[str, AwareDatetime] = Field(default_factory=dict)
+    retry_at: AwareDatetime | None = None
+    attachment: ConversationReference | None = None
     stagnant_cycles: int = 0
     reassessed_stagnation: bool = False
     diagnostic: str = ""
