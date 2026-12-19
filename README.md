@@ -27,6 +27,8 @@ The lockfile pins runtime and development dependencies. Update it with `uv lock`
 - `docs/roadmap.md` is the generated roadmap view.
 - `docs/architecture.md` defines D1–D3 ownership and integration boundaries.
 - `docs/contracts.md` specifies response, GitHub, persistence and handoff contracts.
+- [D1 agent communication](docs/agent-communication.md) documents prompt generation,
+  response validation and strategic prioritization.
 
 Regenerate the roadmap with `uv run dev-orchestrator roadmap planning/active-roadmap.json --output docs/roadmap.md`.
 

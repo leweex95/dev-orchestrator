@@ -447,6 +447,28 @@
     "RoadmapTask": {
       "additionalProperties": false,
       "properties": {
+        "acceptance_checks": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Acceptance Checks",
+          "type": "array"
+        },
+        "blocker_removal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocker Removal"
+        },
         "criterion_ids": {
           "default": [],
           "items": {
@@ -457,6 +479,19 @@
           "title": "Criterion Ids",
           "type": "array"
         },
+        "deliverable": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deliverable"
+        },
         "depends_on": {
           "default": [],
           "items": {
@@ -466,6 +501,32 @@
           },
           "title": "Depends On",
           "type": "array"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "expected_contribution": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Contribution"
         },
         "milestone_id": {
           "maxLength": 256,
@@ -641,6 +702,16 @@
   "properties": {
     "checkpoint": {
       "$ref": "#/$defs/ExecutionCheckpoint"
+    },
+    "completed_dependency_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Completed Dependency Ids",
+      "type": "array"
     },
     "execution_id": {
       "maxLength": 256,

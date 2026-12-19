@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from .base_v1 import CommitSha, Contract, Identifier, Text, Versioned
+from .base_v1 import CommitSha, Contract, Identifier, Repository, Text, Versioned
 from .github_v1 import GitHubDependency, GitHubObservation, GitHubTarget
 from .work_v1 import (
     AcceptanceCriterion,
@@ -24,6 +24,34 @@ class NextAction(StrEnum):
     ROLLOVER = "rollover"
 
 
+class AgentState(StrEnum):
+    WAITING = "waiting_for_dependencies"
+    READY = "ready_for_next_task"
+    BLOCKED = "human_blocked"
+    COMPLETE = "milestone_complete"
+    FAILED = "failed"
+
+
+class OutcomeActions(Contract):
+    success: Text
+    failure: Text
+    cancelled: Text
+    timed_out: Text
+
+
+class ReferencedPullRequest(Contract):
+    repository: Repository
+    number: Annotated[int, Field(gt=0)]
+    url: Text
+    head_sha: CommitSha | None = None
+
+    @model_validator(mode="after")
+    def validate_url(self) -> "ReferencedPullRequest":
+        if self.url != f"https://github.com/{self.repository}/pull/{self.number}":
+            raise ValueError("PR URL must match repository and number")
+        return self
+
+
 class Blocker(Contract):
     blocker_id: Identifier
     description: Text
@@ -39,16 +67,21 @@ class ContextUpdate(Contract):
 class AgentReport(Versioned):
     """Structured footer required on completed development responses."""
 
+    schema_version: Literal["1.0"]
     request_id: Identifier
     objective_id: Identifier
     milestone_id: Identifier
     next_action: NextAction
+    state: AgentState
     summary: Text
     rationale: Text
     completed_work: tuple[CompletedWork, ...] = ()
     evidence: tuple[AcceptanceEvidence, ...] = ()
     next_tasks: tuple[RoadmapTask, ...] = ()
     github_dependencies: tuple[GitHubDependency, ...] = ()
+    pull_requests: tuple[ReferencedPullRequest, ...] = ()
+    outcome_actions: OutcomeActions | None = None
+    milestone_completion_claim: bool = False
     acceptance_criteria: tuple[AcceptanceCriterion, ...] = ()
     blockers: tuple[Blocker, ...] = ()
     context_update: ContextUpdate | None = None
@@ -144,6 +177,7 @@ class Prompt(Versioned):
     text: Text
     task_id: Identifier | None = None
     context_package_id: Identifier | None = None
+    outstanding_criterion_ids: tuple[Identifier, ...] = ()
 
 
 class SubmissionReceipt(Versioned):

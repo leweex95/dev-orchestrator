@@ -8,7 +8,7 @@ The source of truth is the versioned models in `contracts/base_v1.py`, `github_v
 
 `ProviderFailure` carries a machine-readable code, retryability and submission certainty. Adapters may raise `ProviderError` with that value. Retryability alone does not establish that a submission was never accepted.
 
-D1 implements `ResponseValidator`, `PromptGenerator` and `StrategicPrioritizer`. Prompts carry request, objective and milestone IDs. Completed responses carry matching IDs and a validated report. The shared parser and `validate_agent_message` check the footer and correlation. D1 includes `RESPONSE_INSTRUCTIONS` in generated prompts and handles invalid responses.
+D1 implements `ResponseValidator`, `PromptGenerator` and `StrategicPrioritizer`. Prompts carry request, objective and milestone IDs and outstanding criterion references. Completed responses carry matching IDs and a validated report. See [agent communication](agent-communication.md) for semantic validation, correction budgets and prompt events.
 
 ### Required response footer
 
@@ -23,9 +23,16 @@ Work summary.
   "request_id": "r1",
   "objective_id": "O1",
   "milestone_id": "D1",
+  "state": "waiting_for_dependencies",
   "next_action": "wait",
   "summary": "Adapter ready",
   "rationale": "Await verification",
+  "outcome_actions": {
+    "success": "Review the PR",
+    "failure": "Investigate the failed check",
+    "cancelled": "Assess cancellation",
+    "timed_out": "Investigate the timeout"
+  },
   "github_dependencies": [
     {"kind": "pr_checks", "target": {"repository": "owner/repo", "pull_request": 1},
      "required_checks": ["test"]}

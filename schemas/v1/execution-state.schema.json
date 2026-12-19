@@ -76,6 +76,16 @@
           "title": "Objective Id",
           "type": "string"
         },
+        "outstanding_criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Outstanding Criterion Ids",
+          "type": "array"
+        },
         "request_id": {
           "maxLength": 256,
           "minLength": 1,

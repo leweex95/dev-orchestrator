@@ -112,6 +112,7 @@ class ContextPackage(Versioned):
     objectives: tuple[ProductObjective, ...] = ()
     milestones: tuple[MilestoneDefinition, ...] = ()
     tasks: tuple[RoadmapTask, ...] = ()
+    completed_dependency_ids: tuple[Identifier, ...] = ()
     instructions: str = ""
 
     @model_validator(mode="after")

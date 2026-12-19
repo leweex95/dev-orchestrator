@@ -48,6 +48,11 @@ class RoadmapTask(Contract):
     rationale: Text
     depends_on: tuple[Identifier, ...] = ()
     criterion_ids: tuple[Identifier, ...] = ()
+    deliverable: Text | None = None
+    expected_contribution: Text | None = None
+    acceptance_checks: tuple[Text, ...] = ()
+    blocker_removal: Text | None = None
+    effort: Text | None = None
 
 
 class EvidenceResult(StrEnum):

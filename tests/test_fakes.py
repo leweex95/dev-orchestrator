@@ -11,6 +11,7 @@ from dev_orchestrator.contracts.github_v1 import (
 )
 from dev_orchestrator.contracts.v1 import (
     AgentReport,
+    AgentState,
     ConversationReference,
     FailureCode,
     NextAction,
@@ -28,6 +29,8 @@ from dev_orchestrator.providers.fakes import (
 def test_async_conversation_attachment_and_reconciliation(prompt):
     async def run():
         report = AgentReport(
+            schema_version="1.0",
+            state=AgentState.WAITING,
             request_id="r1",
             objective_id="O1",
             milestone_id="D1",
