@@ -37,3 +37,5 @@ Browser automation remains outside this repository. TextGenHub integration belon
 [D3 core engine and offline CLI example](docs/core-engine.md)
 
 [D2 GitHub monitoring API and configuration](docs/github-monitoring.md)
+
+[D4 bounded context and conversation rollover](docs/context-rollover.md)

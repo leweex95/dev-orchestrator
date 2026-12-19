@@ -7,6 +7,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from .agent import AgentServices, make_context_package
+from .context import build_handover, make_handoff_prompt
 from .contracts.agent_services import (
     EventKind,
     PromptEvent,
@@ -32,8 +33,10 @@ from .contracts.v1 import (
     AgentState,
     ConversationReference,
     FailureCode,
+    NextAction,
     ProviderError,
     ProviderFailure,
+    RequestResolutionStatus,
     ResponseStatus,
     SubmissionCertainty,
     SubmissionReceipt,
@@ -47,6 +50,8 @@ from .engine_models import (
     EngineState,
     Phase,
     RetryPolicy,
+    Rollover,
+    RolloverStage,
 )
 from .storage import OwnershipError, SQLiteStore
 
@@ -451,6 +456,8 @@ class Engine:
                 phase=Phase.COMPLETE,
                 diagnostic="All acceptance criteria have verified evidence.",
             )
+        if state.rollover and state.rollover.stage != RolloverStage.COMPLETE:
+            return await self._rollover(state, owner, roadmap, milestone, unresolved)
         if not state.conversation:
             if state.attachment:
                 try:
@@ -533,6 +540,193 @@ class Engine:
             submission_attempts=0,
             generation_deadline=None,
             diagnostic="Prompt intent persisted",
+        )
+
+    def _rollover_intent(self, state, reason, interrupted_request_id=None):
+        if not state.conversation:
+            raise ValueError("Rollover requires a predecessor")
+        return Rollover(
+            predecessor=state.conversation,
+            generation=state.conversation_generation + 1,
+            reason=reason,
+            interrupted_request_id=interrupted_request_id,
+            verification_deadline=self.now()
+            + timedelta(seconds=state.retries.github_timeout_seconds),
+        )
+
+    async def _rollover(self, state, owner, roadmap, milestone, unresolved):
+        rollover = state.rollover
+        if rollover.stage == RolloverStage.ABORTED:
+            return self._commit(
+                state,
+                owner,
+                "rollover.requested",
+                rollover=self._rollover_intent(
+                    state, rollover.reason, rollover.interrupted_request_id
+                ),
+            )
+        if rollover.stage == RolloverStage.REQUESTED:
+            return self._commit(
+                state,
+                owner,
+                "rollover.opening",
+                rollover=rollover.model_copy(update={"stage": RolloverStage.OPENING}),
+            )
+        if rollover.stage != RolloverStage.OPENING:
+            return self._pause(state, owner, "Invalid rollover phase")
+        if not rollover.successor:
+            # The key is durable before I/O. Providers must recover the same conversation
+            # after a crash or a lost acknowledgement.
+            successor = await self._io(
+                self.conversation.open(session_key=f"{state.execution_id}:{rollover.generation}"),
+                state,
+            )
+            if successor.conversation_id == rollover.predecessor.conversation_id:
+                return self._pause(state, owner, "Successor matches predecessor")
+            return self._commit(
+                state,
+                owner,
+                "rollover.opened",
+                rollover=rollover.model_copy(update={"successor": successor}),
+            )
+
+        repositories = set(state.policy.rollover_repositories)
+        repositories.update(
+            r for rule in state.policy.evidence_rules.values() for r in rule.repositories
+        )
+        if not repositories:
+            return self._pause(state, owner, "Configure authorized rollover repositories")
+        snapshots = []
+        for repository in sorted(repositories):
+            try:
+                snapshot = await self._io(self.github.snapshot(repository), state)
+                age = (self.now() - snapshot.observed_at).total_seconds()
+                if snapshot.repository.casefold() != repository.casefold() or not (
+                    -30 <= age <= state.retries.observation_max_age_seconds
+                ):
+                    raise ValueError("Repository snapshot identity or timestamp mismatch")
+            except (ValueError, KeyError) as exc:
+                return self._pause(state, owner, f"Rollover repository verification failed: {exc}")
+            snapshots.append(snapshot)
+
+        # Refresh independently verified evidence immediately before preparing handover.
+        refreshed = []
+        pending = tuple(dict.fromkeys((*state.dependencies, *state.deferred_dependencies)))
+        dependencies = tuple(
+            dict.fromkeys(
+                (
+                    *(
+                        r.dependency
+                        for r in state.results
+                        if r.verification.outcome == CheckStatus.SUCCESS
+                    ),
+                    *pending,
+                )
+            )
+        )
+        for dependency in dependencies:
+            try:
+                observation = await self._io(self.github.observe(dependency), state)
+                verification = await self._verified(
+                    dependency, observation, state.retries.observation_max_age_seconds
+                )
+            except (ValueError, KeyError) as exc:
+                return self._pause(state, owner, f"Rollover evidence invalid: {str(exc)[:200]}")
+            if verification.outcome not in TERMINAL:
+                if rollover.verification_deadline and self.now() >= rollover.verification_deadline:
+                    return self._pause(state, owner, "Rollover verification deadline expired")
+                return self._commit(
+                    state,
+                    owner,
+                    "rollover.verification.pending",
+                    retry_at=self._retry_time(state, 1),
+                    diagnostic="Waiting for current GitHub evidence before handover",
+                )
+            refreshed.append(
+                DependencyResult(
+                    dependency=dependency, observation=observation, verification=verification
+                )
+            )
+        failed = next((r for r in refreshed if r.verification.outcome in FAILURE), None)
+        if failed:
+            kind, verification = self._route(failed)
+            state = _updated(state, next_event=kind.value, event_verification=verification)
+        refreshed_by_id = {r.dependency: r for r in refreshed}
+        results = tuple(refreshed_by_id.get(r.dependency, r) for r in state.results)
+        checkpoint = ExecutionCheckpoint(
+            checkpoint_id=str(uuid4()),
+            execution_id=state.execution_id,
+            roadmap_revision=roadmap.revision,
+            state_revision=state.revision,
+            created_at=self.now(),
+            summary=(state.progress_summary or state.diagnostic or "Development handover")[:1024],
+            current_milestones=(milestone,),
+            unresolved_criteria=unresolved,
+            decisions=state.decisions,
+            active_blockers=state.blockers,
+            pending_dependencies=pending,
+            evidence_ids=tuple(e.evidence_id for e in self.store.evidence(state.execution_id))[
+                -10:
+            ],
+            next_task_ids=(state.task_id,) if state.task_id else (),
+        )
+        request_id = str(uuid4())
+        try:
+            package = build_handover(
+                roadmap,
+                checkpoint,
+                package_id=str(uuid4()),
+                request_id=request_id,
+                max_bytes=self.context_max_bytes,
+                evidence=self.store.evidence(state.execution_id),
+                snapshots=tuple(snapshots),
+                original_objectives=self.store.original_objectives(state.product),
+                operating_instructions=(
+                    f"Authorization: {state.policy.model_dump_json()}. "
+                    f"Next event: {state.next_event}. "
+                    + (
+                        f"Verification: {state.event_verification.model_dump_json()}. "
+                        if state.event_verification
+                        else ""
+                    )
+                ),
+            )
+            prompt = make_handoff_prompt(
+                request_id,
+                package,
+                "Continue development using this verified handover.",
+                objective_id=milestone.objective_id,
+                milestone_id=milestone.milestone_id,
+            ).model_copy(
+                update={
+                    "task_id": state.task_id,
+                    "outstanding_criterion_ids": tuple(c.criterion_id for c in unresolved),
+                }
+            )
+        except ValueError as exc:
+            return self._pause(state, owner, f"Cannot construct bounded handover: {str(exc)[:300]}")
+        return self._commit(
+            state,
+            owner,
+            "rollover.handover.prepared",
+            conversation=rollover.successor,
+            conversation_generation=rollover.generation,
+            rollover=rollover.model_copy(
+                update={
+                    "stage": RolloverStage.HANDOVER,
+                    "package": package,
+                    "request_id": request_id,
+                }
+            ),
+            phase=Phase.SUBMITTING,
+            prompt=prompt,
+            receipt=None,
+            results=results,
+            submission_attempts=0,
+            reconciliations=0,
+            corrections=0,
+            retry_at=None,
+            diagnostic="Successor handover intent persisted",
         )
 
     async def _submit(self, state, owner):
@@ -726,7 +920,77 @@ class Engine:
             return state
         if response.status == ResponseStatus.FAILED:
             failure = response.failure
-            if failure and failure.code == FailureCode.INVALID_RESPONSE and response.text:
+            if failure and failure.code in (
+                FailureCode.CONTEXT_EXHAUSTED,
+                FailureCode.CONVERSATION_INACCESSIBLE,
+            ):
+                resolution = await self._io(
+                    self.conversation.resolve_request(
+                        state.conversation.conversation_id, state.prompt.request_id
+                    ),
+                    state,
+                )
+                if (resolution.conversation_id, resolution.request_id) != (
+                    state.conversation.conversation_id,
+                    state.prompt.request_id,
+                ):
+                    return self._pause(state, owner, "Mismatched request resolution")
+                if resolution.status == RequestResolutionStatus.COMPLETED:
+                    response = resolution.response
+                elif resolution.status == RequestResolutionStatus.TERMINATED:
+                    failures = state.rollover_failures + 1
+                    if failures >= state.retries.failures:
+                        return self._pause(state, owner, "Conversation rollover budget exhausted")
+                    if state.rollover and state.rollover.stage == RolloverStage.HANDOVER:
+                        return self._commit(
+                            state,
+                            owner,
+                            "rollover.aborted",
+                            rollover=state.rollover.model_copy(
+                                update={
+                                    "stage": RolloverStage.ABORTED,
+                                    "reason": failure.code.value,
+                                    "interrupted_request_id": state.prompt.request_id,
+                                }
+                            ),
+                            rollover_failures=failures,
+                            phase=Phase.READY,
+                            prompt=None,
+                            receipt=None,
+                            retry_at=None,
+                            generation_deadline=None,
+                            diagnostic="Handover request confirmed terminated",
+                        )
+                    return self._commit(
+                        state,
+                        owner,
+                        "rollover.requested",
+                        rollover=self._rollover_intent(
+                            state, failure.code.value, state.prompt.request_id
+                        ),
+                        rollover_failures=failures,
+                        phase=Phase.READY,
+                        prompt=None,
+                        receipt=None,
+                        retry_at=None,
+                        generation_deadline=None,
+                        diagnostic="Request confirmed terminated before rollover",
+                    )
+                elif resolution.status == RequestResolutionStatus.PENDING:
+                    return self._commit(
+                        state,
+                        owner,
+                        "request.recovery.pending",
+                        retry_at=self._retry_time(state, 1),
+                        diagnostic="Waiting for outstanding request resolution",
+                    )
+                else:
+                    return self._pause(
+                        state,
+                        owner,
+                        "Outstanding request outcome unknown; reconcile before rollover",
+                    )
+            elif failure and failure.code == FailureCode.INVALID_RESPONSE and response.text:
                 pass  # The transport recovered raw text. D1 can request a corrected footer.
             elif failure:
                 raise ProviderError(failure)
@@ -766,6 +1030,12 @@ class Engine:
         report = attempt.response.report
         if not report:
             return self._pause(state, owner, "Validated response lacks report")
+        if state.rollover and state.rollover.stage == RolloverStage.HANDOVER:
+            state = _updated(
+                state,
+                rollover=state.rollover.model_copy(update={"stage": RolloverStage.COMPLETE}),
+                rollover_failures=0,
+            )
         if report.state in (AgentState.BLOCKED, AgentState.FAILED):
             return self._commit(
                 state,
@@ -1247,15 +1517,24 @@ class Engine:
                 ):
                     return self._pause(state, owner, "Conflicting stable task identity")
                 continue
-            if task.task_id in roadmap.completed_dependency_ids:
+            if task.task_id in roadmap.completed_dependency_ids or self.store.is_completed_task(
+                state.product, task.task_id
+            ):
                 return self._pause(state, owner, "Completed tasks cannot be reopened")
             active[task.task_id] = task
             tasks.append(task)
         archive = tuple(t for t in tasks if t.criterion_ids and set(t.criterion_ids) <= existing)
         archived_ids = {t.task_id for t in archive}
         remaining = tuple(t for t in tasks if t.task_id not in archived_ids)
-        completed = tuple(dict.fromkeys((*roadmap.completed_dependency_ids, *sorted(archived_ids))))
-        changed = remaining != roadmap.tasks or bool(archive)
+        referenced = {dependency for task in remaining for dependency in task.depends_on}
+        known_completed = set(roadmap.completed_dependency_ids) | archived_ids
+        known_completed.update(
+            dependency
+            for dependency in referenced - known_completed - {t.task_id for t in remaining}
+            if self.store.is_completed_task(state.product, dependency)
+        )
+        completed = tuple(sorted(known_completed & referenced))
+        changed = remaining != roadmap.tasks or completed != roadmap.completed_dependency_ids
         new_roadmap = None
         if changed:
             try:
@@ -1403,6 +1682,11 @@ class Engine:
             reassessed_stagnation=reassessed,
             corrections=0,
             diagnostic="Verified progress" if progressed else "Response processed",
+            rollover=(
+                self._rollover_intent(state, "agent_requested")
+                if report.next_action == NextAction.ROLLOVER
+                else state.rollover
+            ),
         )
 
     async def run(self, execution_id: str, *, interval: float = 5, max_steps: int | None = None):

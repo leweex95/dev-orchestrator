@@ -5,10 +5,11 @@ from typing import Annotated
 from pydantic import AwareDatetime, Field, model_validator
 
 from .base_v1 import Identifier, Text, Versioned
-from .github_v1 import GitHubDependency
+from .github_v1 import GitHubDependency, RepositorySnapshot
 from .v1 import Blocker
 from .work_v1 import (
     AcceptanceCriterion,
+    AcceptanceEvidence,
     ArchitecturalDecision,
     MilestoneDefinition,
     ProductObjective,
@@ -110,10 +111,16 @@ class ContextPackage(Versioned):
     checkpoint: ExecutionCheckpoint
     max_bytes: Annotated[int, Field(gt=0)]
     objectives: tuple[ProductObjective, ...] = ()
+    original_objectives: tuple[ProductObjective, ...] = ()
     milestones: tuple[MilestoneDefinition, ...] = ()
     tasks: tuple[RoadmapTask, ...] = ()
     completed_dependency_ids: tuple[Identifier, ...] = ()
     instructions: str = ""
+    roadmap_reference: str | None = None
+    evidence_references: tuple[Identifier, ...] = ()
+    verified_evidence: tuple[AcceptanceEvidence, ...] = ()
+    repository_snapshots: tuple[RepositorySnapshot, ...] = ()
+    handover_request_id: Identifier | None = None
 
     @model_validator(mode="after")
     def validate_budget(self) -> "ContextPackage":

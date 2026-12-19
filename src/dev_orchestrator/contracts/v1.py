@@ -108,6 +108,8 @@ class FailureCode(StrEnum):
     NOT_FOUND = "not_found"
     CONFLICT = "conflict"
     UNKNOWN = "unknown"
+    CONTEXT_EXHAUSTED = "context_exhausted"
+    CONVERSATION_INACCESSIBLE = "conversation_inaccessible"
 
 
 class SubmissionCertainty(StrEnum):
@@ -194,6 +196,34 @@ class SubmissionReceipt(Versioned):
     def validate_certainty(self) -> "SubmissionReceipt":
         if self.failure and self.failure.submission != self.certainty:
             raise ValueError("failure and receipt submission certainty must agree")
+        return self
+
+
+class RequestResolutionStatus(StrEnum):
+    COMPLETED = "completed"
+    TERMINATED = "terminated"
+    PENDING = "pending"
+    UNKNOWN = "unknown"
+
+
+class RequestResolution(Versioned):
+    """Independent request recovery. TERMINATED guarantees no further response or execution."""
+
+    conversation_id: Identifier
+    request_id: Identifier
+    status: RequestResolutionStatus
+    response: AgentResponse | None = None
+
+    @model_validator(mode="after")
+    def validate_resolution(self):
+        if (self.status == RequestResolutionStatus.COMPLETED) != (self.response is not None):
+            raise ValueError("Only completed resolutions carry a response")
+        if self.response and (
+            self.response.conversation_id != self.conversation_id
+            or self.response.request_id != self.request_id
+            or self.response.status != ResponseStatus.COMPLETED
+        ):
+            raise ValueError("Recovered response identity or status is invalid")
         return self
 
 

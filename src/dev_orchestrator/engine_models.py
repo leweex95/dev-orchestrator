@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, Field, model_validator
 
 from .contracts.base_v1 import Contract, Identifier, PositiveId, Repository, Versioned
 from .contracts.github_v1 import GitHubDependency, GitHubObservation, GitHubTarget
+from .contracts.roadmap_v1 import ContextPackage
 from .contracts.v1 import (
     AgentReport,
     Blocker,
@@ -40,6 +41,7 @@ class AuthorizationPolicy(Contract):
     post_merge_checks: tuple[Identifier, ...] = ()
     post_merge_workflows: tuple[int, ...] = ()
     evidence_rules: dict[Identifier, EvidenceRule] = Field(default_factory=dict)
+    rollover_repositories: tuple[Repository, ...] = ()
     legacy_criterion_sources: dict[Identifier, tuple[str, ...]] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -84,6 +86,26 @@ class Control(StrEnum):
     ACTIVE = "active"
     PAUSED = "paused"
     STOPPED = "stopped"
+
+
+class RolloverStage(StrEnum):
+    REQUESTED = "requested"
+    OPENING = "opening"
+    HANDOVER = "handover"
+    COMPLETE = "complete"
+    ABORTED = "aborted"
+
+
+class Rollover(Contract):
+    predecessor: Conversation
+    generation: Annotated[int, Field(ge=1)]
+    reason: str
+    stage: RolloverStage = RolloverStage.REQUESTED
+    successor: Conversation | None = None
+    package: ContextPackage | None = None
+    request_id: Identifier | None = None
+    interrupted_request_id: Identifier | None = None
+    verification_deadline: AwareDatetime | None = None
 
 
 class DependencyResult(Contract):
@@ -136,3 +158,5 @@ class EngineState(Versioned):
     observation_signatures: tuple[str, ...] = ()
     followups: tuple[GitHubVerification, ...] = ()
     deferred_dependencies: tuple[GitHubDependency, ...] = ()
+    rollover: Rollover | None = None
+    rollover_failures: int = 0

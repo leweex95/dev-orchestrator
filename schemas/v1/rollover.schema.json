@@ -1,0 +1,1115 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "criterion_id",
+        "description"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "AcceptanceEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "evidence_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/EvidenceResult"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "criterion_id",
+        "source",
+        "result",
+        "observed_at"
+      ],
+      "title": "AcceptanceEvidence",
+      "type": "object"
+    },
+    "ArchitecturalDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "minLength": 1,
+          "title": "Decision",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "decision",
+        "rationale"
+      ],
+      "title": "ArchitecturalDecision",
+      "type": "object"
+    },
+    "Blocker": {
+      "additionalProperties": false,
+      "properties": {
+        "blocker_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Blocker Id",
+          "type": "string"
+        },
+        "dependencies": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "post_merge": "#/$defs/PostMergeValidation",
+                "pr_checks": "#/$defs/PullRequestChecks",
+                "workflow_job": "#/$defs/WorkflowJob",
+                "workflow_run": "#/$defs/WorkflowRun"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PullRequestChecks"
+              },
+              {
+                "$ref": "#/$defs/WorkflowRun"
+              },
+              {
+                "$ref": "#/$defs/WorkflowJob"
+              },
+              {
+                "$ref": "#/$defs/PostMergeValidation"
+              }
+            ]
+          },
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blocker_id",
+        "description"
+      ],
+      "title": "Blocker",
+      "type": "object"
+    },
+    "ContextPackage": {
+      "additionalProperties": false,
+      "description": "Bounded handoff. The checkpoint carries decisions and outstanding obligations.",
+      "properties": {
+        "checkpoint": {
+          "$ref": "#/$defs/ExecutionCheckpoint"
+        },
+        "completed_dependency_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Completed Dependency Ids",
+          "type": "array"
+        },
+        "evidence_references": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Evidence References",
+          "type": "array"
+        },
+        "execution_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Execution Id",
+          "type": "string"
+        },
+        "handover_request_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handover Request Id"
+        },
+        "instructions": {
+          "default": "",
+          "title": "Instructions",
+          "type": "string"
+        },
+        "max_bytes": {
+          "exclusiveMinimum": 0,
+          "title": "Max Bytes",
+          "type": "integer"
+        },
+        "milestones": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MilestoneDefinition"
+          },
+          "title": "Milestones",
+          "type": "array"
+        },
+        "objectives": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProductObjective"
+          },
+          "title": "Objectives",
+          "type": "array"
+        },
+        "original_objectives": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProductObjective"
+          },
+          "title": "Original Objectives",
+          "type": "array"
+        },
+        "package_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Package Id",
+          "type": "string"
+        },
+        "repository_snapshots": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RepositorySnapshot"
+          },
+          "title": "Repository Snapshots",
+          "type": "array"
+        },
+        "roadmap_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roadmap Reference"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RoadmapTask"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "verified_evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceEvidence"
+          },
+          "title": "Verified Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "package_id",
+        "execution_id",
+        "checkpoint",
+        "max_bytes"
+      ],
+      "title": "ContextPackage",
+      "type": "object"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "conversation_id"
+      ],
+      "title": "Conversation",
+      "type": "object"
+    },
+    "EvidenceResult": {
+      "enum": [
+        "passed",
+        "failed",
+        "inconclusive"
+      ],
+      "title": "EvidenceResult",
+      "type": "string"
+    },
+    "ExecutionCheckpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "active_blockers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Blocker"
+          },
+          "title": "Active Blockers",
+          "type": "array"
+        },
+        "checkpoint_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Checkpoint Id",
+          "type": "string"
+        },
+        "completed_task_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Completed Task Ids",
+          "type": "array"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "current_milestones": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MilestoneDefinition"
+          },
+          "title": "Current Milestones",
+          "type": "array"
+        },
+        "decisions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArchitecturalDecision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "execution_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Execution Id",
+          "type": "string"
+        },
+        "next_task_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Next Task Ids",
+          "type": "array"
+        },
+        "pending_dependencies": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "post_merge": "#/$defs/PostMergeValidation",
+                "pr_checks": "#/$defs/PullRequestChecks",
+                "workflow_job": "#/$defs/WorkflowJob",
+                "workflow_run": "#/$defs/WorkflowRun"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PullRequestChecks"
+              },
+              {
+                "$ref": "#/$defs/WorkflowRun"
+              },
+              {
+                "$ref": "#/$defs/WorkflowJob"
+              },
+              {
+                "$ref": "#/$defs/PostMergeValidation"
+              }
+            ]
+          },
+          "title": "Pending Dependencies",
+          "type": "array"
+        },
+        "roadmap_revision": {
+          "minimum": 0,
+          "title": "Roadmap Revision",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "state_revision": {
+          "minimum": 0,
+          "title": "State Revision",
+          "type": "integer"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "unresolved_criteria": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "title": "Unresolved Criteria",
+          "type": "array"
+        }
+      },
+      "required": [
+        "checkpoint_id",
+        "execution_id",
+        "roadmap_revision",
+        "state_revision",
+        "created_at",
+        "summary"
+      ],
+      "title": "ExecutionCheckpoint",
+      "type": "object"
+    },
+    "GitHubTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "pull_request": {
+          "exclusiveMinimum": 0,
+          "title": "Pull Request",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "pull_request"
+      ],
+      "title": "GitHubTarget",
+      "type": "object"
+    },
+    "MilestoneDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_criteria": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "milestone_id",
+        "objective_id",
+        "title"
+      ],
+      "title": "MilestoneDefinition",
+      "type": "object"
+    },
+    "PostMergeValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "post_merge",
+          "default": "post_merge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PostMergeValidation",
+      "type": "object"
+    },
+    "Priority": {
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "ProductObjective": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "outcome": {
+          "minLength": 1,
+          "title": "Outcome",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "objective_id",
+        "title",
+        "outcome"
+      ],
+      "title": "ProductObjective",
+      "type": "object"
+    },
+    "PullRequestChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "pr_checks",
+          "default": "pr_checks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PullRequestChecks",
+      "type": "object"
+    },
+    "RepositoryPullRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "base_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "number": {
+          "exclusiveMinimum": 0,
+          "title": "Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "head_sha",
+        "base_sha"
+      ],
+      "title": "RepositoryPullRequest",
+      "type": "object"
+    },
+    "RepositorySnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "default_branch": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Default Branch",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "open_pull_requests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RepositoryPullRequest"
+          },
+          "title": "Open Pull Requests",
+          "type": "array"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "default_branch",
+        "head_sha",
+        "observed_at"
+      ],
+      "title": "RepositorySnapshot",
+      "type": "object"
+    },
+    "RoadmapTask": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_checks": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Acceptance Checks",
+          "type": "array"
+        },
+        "blocker_removal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocker Removal"
+        },
+        "criterion_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Criterion Ids",
+          "type": "array"
+        },
+        "deliverable": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deliverable"
+        },
+        "depends_on": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "expected_contribution": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Contribution"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "default": "normal"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus",
+          "default": "todo"
+        },
+        "task_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Task Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "objective_id",
+        "milestone_id",
+        "title",
+        "rationale"
+      ],
+      "title": "RoadmapTask",
+      "type": "object"
+    },
+    "RolloverStage": {
+      "enum": [
+        "requested",
+        "opening",
+        "handover",
+        "complete",
+        "aborted"
+      ],
+      "title": "RolloverStage",
+      "type": "string"
+    },
+    "TaskStatus": {
+      "enum": [
+        "todo",
+        "in_progress",
+        "blocked"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "WorkflowJob": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "workflow_job",
+          "default": "workflow_job",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "job_id"
+      ],
+      "title": "WorkflowJob",
+      "type": "object"
+    },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "workflow_run",
+          "default": "workflow_run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id"
+      ],
+      "title": "WorkflowRun",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "generation": {
+      "minimum": 1,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "interrupted_request_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Interrupted Request Id"
+    },
+    "package": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContextPackage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "predecessor": {
+      "$ref": "#/$defs/Conversation"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Id"
+    },
+    "stage": {
+      "$ref": "#/$defs/RolloverStage",
+      "default": "requested"
+    },
+    "successor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Conversation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "verification_deadline": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Verification Deadline"
+    }
+  },
+  "required": [
+    "predecessor",
+    "generation",
+    "reason"
+  ],
+  "title": "Rollover",
+  "type": "object"
+}

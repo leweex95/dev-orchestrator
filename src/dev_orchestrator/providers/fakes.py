@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import dataclass
 
-from ..contracts.github_v1 import GitHubDependency, GitHubObservation
+from ..contracts.github_v1 import GitHubDependency, GitHubObservation, RepositorySnapshot
 from ..contracts.response_protocol import format_agent_message, validate_agent_message
 from ..contracts.v1 import (
     AgentReport,
@@ -16,6 +16,8 @@ from ..contracts.v1 import (
     NextAction,
     Prompt,
     ProviderFailure,
+    RequestResolution,
+    RequestResolutionStatus,
     ResponseStatus,
     SubmissionCertainty,
     SubmissionReceipt,
@@ -33,6 +35,7 @@ class ScriptedReply:
     failure: ProviderFailure | None = None
     raw_message: str | None = None
     retrieval_failures: tuple[ProviderFailure, ...] = ()
+    resolution: RequestResolutionStatus = RequestResolutionStatus.UNKNOWN
 
     def __post_init__(self) -> None:
         if self.running_polls < 0 or self.reconciliation_polls < 0:
@@ -130,6 +133,14 @@ class FakeConversationProvider:
         self._receipts[key] = receipt
         return receipt
 
+    async def resolve_request(self, conversation_id: str, request_id: str) -> RequestResolution:
+        entry = self._requests.get((conversation_id, request_id))
+        return RequestResolution(
+            conversation_id=conversation_id,
+            request_id=request_id,
+            status=entry[1].resolution if entry else RequestResolutionStatus.UNKNOWN,
+        )
+
     async def retrieve(self, conversation_id: str, request_id: str) -> AgentResponse:
         key = (conversation_id, request_id)
         prompt, reply = self._requests[key]
@@ -219,7 +230,12 @@ class FakeConversationProvider:
 class FakeGitHubProvider:
     """Advance each dependency's observation script independently, then repeat its last value."""
 
-    def __init__(self, observations: tuple[GitHubObservation, ...] = ()) -> None:
+    def __init__(
+        self,
+        observations: tuple[GitHubObservation, ...] = (),
+        snapshots: tuple[RepositorySnapshot, ...] = (),
+    ) -> None:
+        self.snapshots = {s.repository.casefold(): s for s in snapshots}
         self._observations: dict[GitHubDependency, deque[GitHubObservation]] = {}
         for observation in observations:
             self._observations.setdefault(observation.dependency, deque()).append(observation)
@@ -229,3 +245,6 @@ class FakeGitHubProvider:
         if not observations:
             raise KeyError(dependency)
         return observations.popleft() if len(observations) > 1 else observations[0]
+
+    async def snapshot(self, repository: str) -> RepositorySnapshot:
+        return self.snapshots[repository.casefold()]

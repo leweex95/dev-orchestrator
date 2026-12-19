@@ -103,6 +103,15 @@
       "title": "Post Merge Workflows",
       "type": "array"
     },
+    "rollover_repositories": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        "type": "string"
+      },
+      "title": "Rollover Repositories",
+      "type": "array"
+    },
     "scope_changes": {
       "default": false,
       "title": "Scope Changes",

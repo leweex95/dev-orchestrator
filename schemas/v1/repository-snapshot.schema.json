@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "RepositoryPullRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "base_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Base Sha",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Head Sha",
+          "type": "string"
+        },
+        "number": {
+          "exclusiveMinimum": 0,
+          "title": "Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "head_sha",
+        "base_sha"
+      ],
+      "title": "RepositoryPullRequest",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "default_branch": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Default Branch",
+      "type": "string"
+    },
+    "head_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "open_pull_requests": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RepositoryPullRequest"
+      },
+      "title": "Open Pull Requests",
+      "type": "array"
+    },
+    "repository": {
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "title": "Repository",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "repository",
+    "default_branch",
+    "head_sha",
+    "observed_at"
+  ],
+  "title": "RepositorySnapshot",
+  "type": "object"
+}
