@@ -12,6 +12,20 @@
       "title": "ExecutionStatus",
       "type": "string"
     },
+    "FailureCode": {
+      "enum": [
+        "authentication",
+        "rate_limited",
+        "timeout",
+        "unavailable",
+        "invalid_response",
+        "not_found",
+        "conflict",
+        "unknown"
+      ],
+      "title": "FailureCode",
+      "type": "string"
+    },
     "GitHubTarget": {
       "additionalProperties": false,
       "properties": {
@@ -31,6 +45,177 @@
         "pull_request"
       ],
       "title": "GitHubTarget",
+      "type": "object"
+    },
+    "Prompt": {
+      "additionalProperties": false,
+      "properties": {
+        "context_package_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Package Id"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "objective_id",
+        "milestone_id",
+        "text"
+      ],
+      "title": "Prompt",
+      "type": "object"
+    },
+    "ProviderFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FailureCode"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "submission": {
+          "$ref": "#/$defs/SubmissionCertainty",
+          "default": "not_submitted"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "ProviderFailure",
+      "type": "object"
+    },
+    "SubmissionCertainty": {
+      "enum": [
+        "accepted",
+        "not_submitted",
+        "uncertain"
+      ],
+      "title": "SubmissionCertainty",
+      "type": "string"
+    },
+    "SubmissionReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "certainty": {
+          "$ref": "#/$defs/SubmissionCertainty"
+        },
+        "conversation_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provider_submission_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Submission Id"
+        },
+        "request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "request_id",
+        "certainty"
+      ],
+      "title": "SubmissionReceipt",
       "type": "object"
     }
   },
@@ -97,6 +282,17 @@
       "default": null,
       "title": "Last Head Sha"
     },
+    "pending_prompt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Prompt"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "pending_request_id": {
       "anyOf": [
         {
@@ -110,6 +306,17 @@
       ],
       "default": null,
       "title": "Pending Request Id"
+    },
+    "pending_submission": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubmissionReceipt"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "revision": {
       "default": 0,

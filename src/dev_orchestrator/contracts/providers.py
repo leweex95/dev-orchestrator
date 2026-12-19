@@ -2,24 +2,39 @@
 
 from typing import Protocol
 
-from .v1 import AgentResponse, Conversation, GitHubSnapshot, GitHubTarget, Prompt
+from .github_v1 import GitHubDependency, GitHubObservation
+from .v1 import (
+    AgentResponse,
+    Conversation,
+    ConversationReference,
+    Prompt,
+    SubmissionReceipt,
+)
 
 
 class ConversationProvider(Protocol):
     async def open(self, *, session_key: str) -> Conversation:
-        """Open or recover a conversation for a stable execution session key."""
+        """Open or recover a conversation for a stable session key."""
         ...
 
-    async def send(self, conversation_id: str, prompt: Prompt) -> AgentResponse:
-        """Submit a request. Repeating its request ID must not submit it twice."""
+    async def attach(self, reference: ConversationReference) -> Conversation:
+        """Attach to an existing conversation by URL or provider ID."""
         ...
 
-    async def poll(self, conversation_id: str, request_id: str) -> AgentResponse:
-        """Read the latest response without submitting a new prompt."""
+    async def submit(self, conversation_id: str, prompt: Prompt) -> SubmissionReceipt:
+        """Submit once per request ID. Report uncertain delivery explicitly."""
+        ...
+
+    async def retrieve(self, conversation_id: str, request_id: str) -> AgentResponse:
+        """Read generation progress or the validated completed response."""
+        ...
+
+    async def reconcile(self, conversation_id: str, request_id: str) -> SubmissionReceipt:
+        """Resolve uncertain submission without sending another prompt."""
         ...
 
 
 class GitHubProvider(Protocol):
-    async def observe(self, target: GitHubTarget) -> GitHubSnapshot:
-        """Read checks for the current PR head independently of conversation I/O."""
+    async def observe(self, dependency: GitHubDependency) -> GitHubObservation:
+        """Observe one dependency independently of conversation I/O."""
         ...

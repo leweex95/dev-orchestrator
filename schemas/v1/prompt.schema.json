@@ -15,6 +15,18 @@
       "default": null,
       "title": "Context Package Id"
     },
+    "milestone_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Milestone Id",
+      "type": "string"
+    },
+    "objective_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Objective Id",
+      "type": "string"
+    },
     "request_id": {
       "maxLength": 256,
       "minLength": 1,
@@ -27,6 +39,20 @@
       "title": "Schema Version",
       "type": "string"
     },
+    "task_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    },
     "text": {
       "minLength": 1,
       "title": "Text",
@@ -35,6 +61,8 @@
   },
   "required": [
     "request_id",
+    "objective_id",
+    "milestone_id",
     "text"
   ],
   "title": "Prompt",

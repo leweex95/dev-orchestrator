@@ -6,38 +6,53 @@ Revision: 0
 
 ## Autonomous development orchestration
 
-Coordinate long-running development conversations and independent CI observations.
+Coordinate long-running development conversations and independent GitHub verification.
 
-### D0 — Project foundation
+- Constraint: Browser automation remains outside this repository.
+- Constraint: D1, D2 and D3 share stable contracts and can proceed independently.
 
-- Acceptance D0-exit: Package, contracts, fakes, CI and documentation are verified.
+### D0 — Project foundation and shared contracts
 
-### D1 — Agent communication
+- Acceptance D0-exit: Versioned interfaces, offline fakes, schemas and CI are verified.
 
-- Acceptance D1-exit: Session recovery, idempotent submission and polling work through the transport.
-- [todo] D1-1: Implement the TextGenHub conversational adapter
+### D1 — Agent communication, response protocol, prompt generation and strategic prioritization
 
-### D2 — GitHub monitoring
+- Acceptance D1-exit: Correlated responses, prompt generation and priorities are validated through a provider.
+- [todo] D1-1: Implement agent communication and strategic prompt services (normal)
+  - Rationale: Correlated responses, prompt generation and priorities are validated through a provider.
+  - Criteria: D1-exit
 
-- Acceptance D2-exit: PR head and checks are normalized independently of conversation I/O.
-- [todo] D2-1: Implement GitHub observation
+### D2 — Deterministic GitHub monitoring and verification
 
-### D3 — Orchestration and persistence
+- Acceptance D2-exit: PR, workflow, job and post-merge observations are independently verified.
+- [todo] D2-1: Implement GitHub observation and verification (normal)
+  - Rationale: PR, workflow, job and post-merge observations are independently verified.
+  - Criteria: D2-exit
 
-- Acceptance D3-exit: Event routing, state revisions and durable storage survive restart.
-- [todo] D3-1: Implement the coordination and persistence interfaces
+### D3 — Core orchestration engine, persistent roadmap, checkpoints and execution recovery
 
-### D4 — Autonomous follow-up policy
+- Acceptance D3-exit: Durable state, event routing and restart recovery pass deterministic tests.
+- [todo] D3-1: Implement core orchestration and persistence (normal)
+  - Rationale: Durable state, event routing and restart recovery pass deterministic tests.
+  - Criteria: D3-exit
 
-- Acceptance D4-exit: Independent observations drive bounded follow-ups and terminal decisions.
-- [todo] D4-1: Implement follow-up and termination policy
+### D4 — Context compaction and conversation rollover
 
-### D5 — Recovery and reconciliation
+- Acceptance D4-exit: Bounded context handoffs preserve decisions and outstanding work.
+- [todo] D4-1: Implement context compaction and rollover (normal)
+  - Rationale: Bounded context handoffs preserve decisions and outstanding work.
+  - Criteria: D4-exit
 
-- Acceptance D5-exit: Partial writes and restarts recover without duplicate prompt submission.
-- [todo] D5-1: Implement recovery and reconciliation
+### D5 — TextGenHub integration
 
-### D6 — Operational hardening
+- Acceptance D5-exit: The production conversational transport passes integration tests.
+- [todo] D5-1: Integrate TextGenHub transport (normal)
+  - Rationale: The production conversational transport passes integration tests.
+  - Criteria: D5-exit
 
-- Acceptance D6-exit: End-to-end tests cover cancellation, retries and observability.
-- [todo] D6-1: Add operational controls and end-to-end verification
+### D6 — Multi-project operation and unattended overnight qualification
+
+- Acceptance D6-exit: Multiple projects pass an unattended overnight qualification run.
+- [todo] D6-1: Qualify multi-project overnight operation (normal)
+  - Rationale: Multiple projects pass an unattended overnight qualification run.
+  - Criteria: D6-exit

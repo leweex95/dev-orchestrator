@@ -59,9 +59,27 @@
       "title": "MilestoneDefinition",
       "type": "object"
     },
+    "Priority": {
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
     "ProductObjective": {
       "additionalProperties": false,
       "properties": {
+        "constraints": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
         "objective_id": {
           "maxLength": 256,
           "minLength": 1,
@@ -90,18 +108,45 @@
     "RoadmapTask": {
       "additionalProperties": false,
       "properties": {
-        "acceptance_criteria": {
+        "criterion_ids": {
           "default": [],
           "items": {
-            "$ref": "#/$defs/AcceptanceCriterion"
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
           },
-          "title": "Acceptance Criteria",
+          "title": "Criterion Ids",
+          "type": "array"
+        },
+        "depends_on": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Depends On",
           "type": "array"
         },
         "milestone_id": {
           "maxLength": 256,
           "minLength": 1,
           "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority",
+          "default": "normal"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
           "type": "string"
         },
         "status": {
@@ -122,8 +167,10 @@
       },
       "required": [
         "task_id",
+        "objective_id",
         "milestone_id",
-        "title"
+        "title",
+        "rationale"
       ],
       "title": "RoadmapTask",
       "type": "object"
@@ -141,6 +188,16 @@
   "additionalProperties": false,
   "description": "Current planning state. Completed work is archived in development records.",
   "properties": {
+    "completed_dependency_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Completed Dependency Ids",
+      "type": "array"
+    },
     "milestones": {
       "default": [],
       "items": {

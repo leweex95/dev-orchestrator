@@ -1,0 +1,117 @@
+{
+  "$defs": {
+    "FailureCode": {
+      "enum": [
+        "authentication",
+        "rate_limited",
+        "timeout",
+        "unavailable",
+        "invalid_response",
+        "not_found",
+        "conflict",
+        "unknown"
+      ],
+      "title": "FailureCode",
+      "type": "string"
+    },
+    "ProviderFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/FailureCode"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "submission": {
+          "$ref": "#/$defs/SubmissionCertainty",
+          "default": "not_submitted"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "title": "ProviderFailure",
+      "type": "object"
+    },
+    "SubmissionCertainty": {
+      "enum": [
+        "accepted",
+        "not_submitted",
+        "uncertain"
+      ],
+      "title": "SubmissionCertainty",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "certainty": {
+      "$ref": "#/$defs/SubmissionCertainty"
+    },
+    "conversation_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Conversation Id",
+      "type": "string"
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProviderFailure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "provider_submission_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider Submission Id"
+    },
+    "request_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "conversation_id",
+    "request_id",
+    "certainty"
+  ],
+  "title": "SubmissionReceipt",
+  "type": "object"
+}

@@ -21,6 +21,9 @@ def test_invalid_config(tmp_path, capsys):
 
 def test_export_and_checked_in_schemas(tmp_path):
     assert main(["schema", "--output", str(tmp_path)]) == 0
+    assert {p.name for p in (ROOT / "schemas/v1").glob("*.schema.json")} == {
+        f"{name}.schema.json" for name in SCHEMAS
+    }
     for name in SCHEMAS:
         generated = json.loads((tmp_path / f"{name}.schema.json").read_text(encoding="utf-8"))
         checked_in = json.loads(

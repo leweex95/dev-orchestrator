@@ -21,6 +21,12 @@ class PlanningStore(Protocol):
         """Append idempotently by record ID; reject conflicting duplicates."""
         ...
 
+    async def read_records(
+        self, execution_id: str, *, after_id: str | None, limit: int
+    ) -> tuple[DevelopmentRecord, ...]:
+        """Read a bounded page in stable append order."""
+        ...
+
     async def save_checkpoint(self, checkpoint: ExecutionCheckpoint) -> None:
         """Store an immutable checkpoint by ID; reject conflicting duplicates."""
         ...

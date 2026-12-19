@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from .contracts.v1 import Contract, GitHubTarget, Identifier
+from .contracts.base_v1 import Contract, Identifier
+from .contracts.github_v1 import GitHubTarget
 
 
 class PollingConfig(Contract):
@@ -19,6 +20,7 @@ class ProjectConfig(Contract):
     project: Identifier
     target: GitHubTarget | None = None
     polling: PollingConfig = Field(default_factory=PollingConfig)
+    context_max_bytes: Annotated[int, Field(gt=0)] = 32768
     state_path: Annotated[str, Field(min_length=1)] = ".orchestrator/state.json"
 
 

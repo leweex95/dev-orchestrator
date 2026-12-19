@@ -5,25 +5,40 @@
   "objectives": [
     {
       "objective_id": "O1",
-      "title": "Autonomous development",
-      "outcome": "Coordinate development conversations and CI observations."
+      "title": "Autonomous development orchestration",
+      "outcome": "Coordinate long-running development conversations and independent GitHub verification.",
+      "constraints": [
+        "Browser automation remains outside this repository.",
+        "D1, D2 and D3 share stable contracts and can proceed independently."
+      ]
     }
   ],
   "milestones": [
     {
       "milestone_id": "D1",
       "objective_id": "O1",
-      "title": "Conversational adapter",
-      "acceptance_criteria": []
+      "title": "Agent communication, response protocol, prompt generation and strategic prioritization",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "D1-exit",
+          "description": "Correlated responses, prompt generation and priorities are validated through a provider."
+        }
+      ]
     }
   ],
   "tasks": [
     {
       "task_id": "D1-1",
+      "objective_id": "O1",
       "milestone_id": "D1",
-      "title": "Implement session recovery through the transport",
+      "title": "Implement agent communication and strategic prompt services",
       "status": "todo",
-      "acceptance_criteria": []
+      "priority": "normal",
+      "rationale": "Correlated responses, prompt generation and priorities are validated through a provider.",
+      "criterion_ids": [
+        "D1-exit"
+      ],
+      "depends_on": []
     }
   ]
 }

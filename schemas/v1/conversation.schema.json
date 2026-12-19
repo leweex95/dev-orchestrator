@@ -12,6 +12,18 @@
       "default": "1.0",
       "title": "Schema Version",
       "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Url"
     }
   },
   "required": [

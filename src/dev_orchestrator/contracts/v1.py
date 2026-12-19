@@ -1,41 +1,19 @@
-"""Version 1 public wire contracts. Breaking changes require a new version."""
+"""Version 1 execution, agent and event contracts."""
 
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, Field, model_validator
 
-Version = Literal["1.0"]
-Identifier = Annotated[str, Field(min_length=1, max_length=256)]
-Repository = Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")]
-CommitSha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
-Text = Annotated[str, Field(min_length=1)]
-
-
-class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Versioned(Contract):
-    schema_version: Version = "1.0"
-
-
-class GitHubTarget(Contract):
-    repository: Repository
-    pull_request: Annotated[int, Field(gt=0)]
-
-
-class GitHubDependency(Contract):
-    target: GitHubTarget
-    head_sha: CommitSha | None = None
-    required_checks: tuple[Identifier, ...] = ()
-
-
-class Priority(StrEnum):
-    HIGH = "high"
-    NORMAL = "normal"
-    LOW = "low"
+from .base_v1 import CommitSha, Contract, Identifier, Text, Versioned
+from .github_v1 import GitHubDependency, GitHubObservation, GitHubTarget
+from .work_v1 import (
+    AcceptanceCriterion,
+    AcceptanceEvidence,
+    ArchitecturalDecision,
+    CompletedWork,
+    RoadmapTask,
+)
 
 
 class NextAction(StrEnum):
@@ -43,30 +21,79 @@ class NextAction(StrEnum):
     WAIT = "wait"
     COMPLETE = "complete"
     BLOCKED = "blocked"
-
-
-class AcceptanceCriterion(Contract):
-    criterion_id: Identifier
-    description: Text
+    ROLLOVER = "rollover"
 
 
 class Blocker(Contract):
     blocker_id: Identifier
     description: Text
-    dependency: GitHubDependency | None = None
+    dependencies: tuple[GitHubDependency, ...] = ()
+
+
+class ContextUpdate(Contract):
+    progress_summary: Text
+    decisions: tuple[ArchitecturalDecision, ...] = ()
+    resolved_blocker_ids: tuple[Identifier, ...] = ()
 
 
 class AgentReport(Versioned):
     """Structured footer required on completed development responses."""
 
+    request_id: Identifier
+    objective_id: Identifier
+    milestone_id: Identifier
     next_action: NextAction
     summary: Text
-    priority: Priority = Priority.NORMAL
-    strategic_priorities: tuple[Text, ...] = ()
-    next_steps: tuple[Text, ...] = ()
+    rationale: Text
+    completed_work: tuple[CompletedWork, ...] = ()
+    evidence: tuple[AcceptanceEvidence, ...] = ()
+    next_tasks: tuple[RoadmapTask, ...] = ()
     github_dependencies: tuple[GitHubDependency, ...] = ()
     acceptance_criteria: tuple[AcceptanceCriterion, ...] = ()
     blockers: tuple[Blocker, ...] = ()
+    context_update: ContextUpdate | None = None
+
+    @model_validator(mode="after")
+    def validate_tasks(self) -> "AgentReport":
+        ids = [task.task_id for task in self.next_tasks]
+        if len(set(ids)) != len(ids):
+            raise ValueError("next task IDs must be unique")
+        if any(
+            (task.objective_id, task.milestone_id) != (self.objective_id, self.milestone_id)
+            for task in self.next_tasks
+        ):
+            raise ValueError("next tasks must reference the response objective and milestone")
+        return self
+
+
+class FailureCode(StrEnum):
+    AUTHENTICATION = "authentication"
+    RATE_LIMITED = "rate_limited"
+    TIMEOUT = "timeout"
+    UNAVAILABLE = "unavailable"
+    INVALID_RESPONSE = "invalid_response"
+    NOT_FOUND = "not_found"
+    CONFLICT = "conflict"
+    UNKNOWN = "unknown"
+
+
+class SubmissionCertainty(StrEnum):
+    ACCEPTED = "accepted"
+    NOT_SUBMITTED = "not_submitted"
+    UNCERTAIN = "uncertain"
+
+
+class ProviderFailure(Versioned):
+    code: FailureCode
+    message: Text
+    retryable: bool
+    submission: SubmissionCertainty = SubmissionCertainty.NOT_SUBMITTED
+
+
+class ProviderError(Exception):
+    def __init__(self, failure: ProviderFailure) -> None:
+        super().__init__(failure.message)
+        self.failure = failure
 
 
 class ResponseStatus(StrEnum):
@@ -81,51 +108,56 @@ class AgentResponse(Versioned):
     status: ResponseStatus
     text: str = ""
     report: AgentReport | None = None
-    error: str | None = None
+    failure: ProviderFailure | None = None
 
-    def model_post_init(self, context: object) -> None:
-        if self.status == ResponseStatus.FAILED and not self.error:
-            raise ValueError("failed responses require an error")
-        if self.status != ResponseStatus.FAILED and self.error is not None:
-            raise ValueError("only failed responses may contain an error")
-        if self.status == ResponseStatus.COMPLETED and self.report is None:
-            raise ValueError("completed responses require a report")
-        if self.status != ResponseStatus.COMPLETED and self.report is not None:
-            raise ValueError("only completed responses may contain a report")
+    @model_validator(mode="after")
+    def validate_response(self) -> "AgentResponse":
+        if (self.status == ResponseStatus.FAILED) != (self.failure is not None):
+            raise ValueError("only failed responses require a provider failure")
+        if (self.status == ResponseStatus.COMPLETED) != (self.report is not None):
+            raise ValueError("only completed responses require a report")
+        if self.report and self.report.request_id != self.request_id:
+            raise ValueError("report request ID does not match response")
+        return self
 
 
 class Conversation(Versioned):
     conversation_id: Identifier
+    url: str | None = None
+
+
+class ConversationReference(Versioned):
+    conversation_id: Identifier | None = None
+    url: Annotated[str, Field(pattern=r"^https?://[^\s/]+(?:/[^\s]*)?$")] | None = None
+
+    @model_validator(mode="after")
+    def validate_reference(self) -> "ConversationReference":
+        if not self.conversation_id and not self.url:
+            raise ValueError("provide a conversation ID or URL")
+        return self
 
 
 class Prompt(Versioned):
     request_id: Identifier
+    objective_id: Identifier
+    milestone_id: Identifier
     text: Text
+    task_id: Identifier | None = None
     context_package_id: Identifier | None = None
 
 
-class CheckStatus(StrEnum):
-    PENDING = "pending"
-    RUNNING = "running"
-    SUCCESS = "success"
-    FAILURE = "failure"
-    CANCELLED = "cancelled"
-    SKIPPED = "skipped"
-    NEUTRAL = "neutral"
-    UNKNOWN = "unknown"
+class SubmissionReceipt(Versioned):
+    conversation_id: Identifier
+    request_id: Identifier
+    certainty: SubmissionCertainty
+    provider_submission_id: Identifier | None = None
+    failure: ProviderFailure | None = None
 
-
-class Check(Contract):
-    name: Identifier
-    status: CheckStatus
-    url: str | None = None
-
-
-class GitHubSnapshot(Versioned):
-    target: GitHubTarget
-    head_sha: CommitSha
-    observed_at: AwareDatetime
-    checks: tuple[Check, ...] = ()
+    @model_validator(mode="after")
+    def validate_certainty(self) -> "SubmissionReceipt":
+        if self.failure and self.failure.submission != self.certainty:
+            raise ValueError("failure and receipt submission certainty must agree")
+        return self
 
 
 class ExecutionStatus(StrEnum):
@@ -144,10 +176,23 @@ class ExecutionState(Versioned):
     conversation_id: Identifier | None = None
     target: GitHubTarget | None = None
     pending_request_id: Identifier | None = None
+    pending_prompt: Prompt | None = None
+    pending_submission: SubmissionReceipt | None = None
     last_head_sha: CommitSha | None = None
     checkpoint_id: Identifier | None = None
     context_package_id: Identifier | None = None
     updated_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def validate_pending(self) -> "ExecutionState":
+        if self.pending_prompt and self.pending_prompt.request_id != self.pending_request_id:
+            raise ValueError("pending prompt must match execution request")
+        if self.pending_submission and (
+            self.pending_submission.request_id != self.pending_request_id
+            or self.pending_submission.conversation_id != self.conversation_id
+        ):
+            raise ValueError("pending submission must match execution conversation and request")
+        return self
 
 
 class ResponseReceived(Contract):
@@ -157,7 +202,7 @@ class ResponseReceived(Contract):
 
 class GitHubObserved(Contract):
     kind: Literal["github.observed"] = "github.observed"
-    snapshot: GitHubSnapshot
+    observation: GitHubObservation
 
 
 class PromptRequested(Contract):
@@ -182,8 +227,3 @@ class OrchestrationEvent(Versioned):
     sequence: Annotated[int, Field(ge=0)]
     occurred_at: AwareDatetime
     payload: EventPayload
-
-
-def utc_now() -> datetime:
-    """Return an aware UTC timestamp for adapters."""
-    return datetime.now(UTC)

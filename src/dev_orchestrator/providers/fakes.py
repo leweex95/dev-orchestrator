@@ -1,75 +1,176 @@
-"""Deterministic in-memory providers for offline tests."""
+"""Deterministic, in-memory provider simulations for offline tests."""
 
 from collections import deque
+from dataclasses import dataclass
 
-from ..contracts.response_protocol import format_agent_message, parse_agent_message
+from ..contracts.github_v1 import GitHubDependency, GitHubObservation
+from ..contracts.response_protocol import format_agent_message, validate_agent_message
 from ..contracts.v1 import (
     AgentReport,
     AgentResponse,
     Conversation,
-    GitHubSnapshot,
-    GitHubTarget,
+    ConversationReference,
+    FailureCode,
     NextAction,
     Prompt,
+    ProviderFailure,
     ResponseStatus,
+    SubmissionCertainty,
+    SubmissionReceipt,
 )
 
 
-class FakeConversationProvider:
-    """Each unique request consumes one scripted response, in submission order."""
+@dataclass(frozen=True)
+class ScriptedReply:
+    text: str = "Offline response"
+    report: AgentReport | None = None
+    running_polls: int = 0
+    uncertain_submission: bool = False
+    reconciliation_polls: int = 0
+    failure: ProviderFailure | None = None
 
-    def __init__(self, replies: tuple[str, ...] = ()) -> None:
+    def __post_init__(self) -> None:
+        if self.running_polls < 0 or self.reconciliation_polls < 0:
+            raise ValueError("poll counts must be nonnegative")
+        if self.failure and self.report:
+            raise ValueError("a scripted reply cannot contain both a report and a failure")
+
+
+class FakeConversationProvider:
+    """Script one reply per unique submission. Retrieval advances simulated generation."""
+
+    def __init__(self, replies: tuple[ScriptedReply, ...] = ()) -> None:
         self._replies = deque(replies)
-        self._requests: dict[tuple[str, str], AgentResponse] = {}
-        self._prompts: dict[tuple[str, str], Prompt] = {}
         self._sessions: dict[str, Conversation] = {}
+        self._conversations: dict[str, Conversation] = {}
+        self._requests: dict[tuple[str, str], tuple[Prompt, ScriptedReply]] = {}
+        self._remaining: dict[tuple[str, str], int] = {}
+        self._receipts: dict[tuple[str, str], SubmissionReceipt] = {}
+        self._reconciliations: dict[tuple[str, str], int] = {}
 
     async def open(self, *, session_key: str) -> Conversation:
         if session_key not in self._sessions:
-            self._sessions[session_key] = Conversation(
-                conversation_id=f"conversation-{len(self._sessions) + 1}"
-            )
+            cid = f"conversation-{len(self._conversations) + 1}"
+            conversation = Conversation(conversation_id=cid, url=f"https://example.test/{cid}")
+            self._sessions[session_key] = conversation
+            self._conversations[cid] = conversation
         return self._sessions[session_key]
 
-    async def send(self, conversation_id: str, prompt: Prompt) -> AgentResponse:
-        if conversation_id not in {session.conversation_id for session in self._sessions.values()}:
+    async def attach(self, reference: ConversationReference) -> Conversation:
+        for conversation in self._conversations.values():
+            if (
+                reference.conversation_id
+                and conversation.conversation_id != reference.conversation_id
+            ):
+                continue
+            if reference.url and conversation.url != reference.url:
+                continue
+            return conversation
+        raise KeyError("conversation not found")
+
+    async def submit(self, conversation_id: str, prompt: Prompt) -> SubmissionReceipt:
+        if conversation_id not in self._conversations:
             raise KeyError(conversation_id)
         key = (conversation_id, prompt.request_id)
         if key in self._requests:
-            if self._prompts[key] != prompt:
+            if self._requests[key][0] != prompt:
                 raise ValueError("request ID reused with a different prompt")
-            return self._requests[key]
-        text = self._replies.popleft() if self._replies else f"Echo: {prompt.text}"
-        footer = AgentReport(next_action=NextAction.CONTINUE, summary="Offline response")
-        text, report = parse_agent_message(format_agent_message(text, footer))
-        response = AgentResponse(
+            return self._receipts[key]
+        reply = (
+            self._replies.popleft() if self._replies else ScriptedReply(text=f"Echo: {prompt.text}")
+        )
+        self._requests[key] = (prompt, reply)
+        self._remaining[key] = reply.running_polls
+        self._reconciliations[key] = reply.reconciliation_polls
+        receipt = SubmissionReceipt(
             conversation_id=conversation_id,
             request_id=prompt.request_id,
-            status=ResponseStatus.COMPLETED,
-            text=text,
-            report=report,
+            failure=(
+                ProviderFailure(
+                    code=FailureCode.TIMEOUT,
+                    message="Submission acknowledgement timed out",
+                    retryable=True,
+                    submission=SubmissionCertainty.UNCERTAIN,
+                )
+                if reply.uncertain_submission
+                else None
+            ),
+            certainty=(
+                SubmissionCertainty.UNCERTAIN
+                if reply.uncertain_submission
+                else SubmissionCertainty.ACCEPTED
+            ),
         )
-        self._prompts[key] = prompt
-        self._requests[key] = response
-        return response
+        self._receipts[key] = receipt
+        return receipt
 
-    async def poll(self, conversation_id: str, request_id: str) -> AgentResponse:
-        return self._requests[(conversation_id, request_id)]
+    async def reconcile(self, conversation_id: str, request_id: str) -> SubmissionReceipt:
+        key = (conversation_id, request_id)
+        if key not in self._requests:
+            return SubmissionReceipt(
+                conversation_id=conversation_id,
+                request_id=request_id,
+                certainty=SubmissionCertainty.NOT_SUBMITTED,
+            )
+        if self._reconciliations[key] > 0:
+            self._reconciliations[key] -= 1
+            return self._receipts[key]
+        receipt = SubmissionReceipt(
+            conversation_id=conversation_id,
+            request_id=request_id,
+            certainty=SubmissionCertainty.ACCEPTED,
+        )
+        self._receipts[key] = receipt
+        return receipt
+
+    async def retrieve(self, conversation_id: str, request_id: str) -> AgentResponse:
+        key = (conversation_id, request_id)
+        prompt, reply = self._requests[key]
+        if self._receipts[key].certainty != SubmissionCertainty.ACCEPTED:
+            raise ValueError("reconcile uncertain submission before retrieval")
+        if self._remaining[key] > 0:
+            self._remaining[key] -= 1
+            return AgentResponse(
+                conversation_id=conversation_id,
+                request_id=request_id,
+                status=ResponseStatus.RUNNING,
+            )
+        if reply.failure:
+            return AgentResponse(
+                conversation_id=conversation_id,
+                request_id=request_id,
+                status=ResponseStatus.FAILED,
+                failure=reply.failure,
+            )
+        report = reply.report or AgentReport(
+            request_id=request_id,
+            objective_id=prompt.objective_id,
+            milestone_id=prompt.milestone_id,
+            next_action=NextAction.CONTINUE,
+            summary="Offline response",
+            rationale="Continue the scripted development task",
+        )
+        if (report.request_id, report.objective_id, report.milestone_id) != (
+            request_id,
+            prompt.objective_id,
+            prompt.milestone_id,
+        ):
+            raise ValueError("scripted report does not match prompt")
+        return validate_agent_message(
+            format_agent_message(reply.text, report), conversation_id=conversation_id, prompt=prompt
+        )
 
 
 class FakeGitHubProvider:
-    """Return scripted observations per target, then repeat the final observation."""
+    """Advance each dependency's observation script independently, then repeat its last value."""
 
-    def __init__(self, snapshots: tuple[GitHubSnapshot, ...] = ()) -> None:
-        self._snapshots: dict[tuple[str, int], deque[GitHubSnapshot]] = {}
-        for snapshot in snapshots:
-            target = snapshot.target
-            key = (target.repository, target.pull_request)
-            self._snapshots.setdefault(key, deque()).append(snapshot)
+    def __init__(self, observations: tuple[GitHubObservation, ...] = ()) -> None:
+        self._observations: dict[GitHubDependency, deque[GitHubObservation]] = {}
+        for observation in observations:
+            self._observations.setdefault(observation.dependency, deque()).append(observation)
 
-    async def observe(self, target: GitHubTarget) -> GitHubSnapshot:
-        key = (target.repository, target.pull_request)
-        if key not in self._snapshots:
-            raise KeyError(key)
-        observations = self._snapshots[key]
+    async def observe(self, dependency: GitHubDependency) -> GitHubObservation:
+        observations = self._observations.get(dependency)
+        if not observations:
+            raise KeyError(dependency)
         return observations.popleft() if len(observations) > 1 else observations[0]

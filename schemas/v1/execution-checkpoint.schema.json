@@ -1,6 +1,381 @@
 {
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Criterion Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "criterion_id",
+        "description"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "ArchitecturalDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "minLength": 1,
+          "title": "Decision",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "decision",
+        "rationale"
+      ],
+      "title": "ArchitecturalDecision",
+      "type": "object"
+    },
+    "Blocker": {
+      "additionalProperties": false,
+      "properties": {
+        "blocker_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Blocker Id",
+          "type": "string"
+        },
+        "dependencies": {
+          "default": [],
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "post_merge": "#/$defs/PostMergeValidation",
+                "pr_checks": "#/$defs/PullRequestChecks",
+                "workflow_job": "#/$defs/WorkflowJob",
+                "workflow_run": "#/$defs/WorkflowRun"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PullRequestChecks"
+              },
+              {
+                "$ref": "#/$defs/WorkflowRun"
+              },
+              {
+                "$ref": "#/$defs/WorkflowJob"
+              },
+              {
+                "$ref": "#/$defs/PostMergeValidation"
+              }
+            ]
+          },
+          "title": "Dependencies",
+          "type": "array"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blocker_id",
+        "description"
+      ],
+      "title": "Blocker",
+      "type": "object"
+    },
+    "GitHubTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "pull_request": {
+          "exclusiveMinimum": 0,
+          "title": "Pull Request",
+          "type": "integer"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "pull_request"
+      ],
+      "title": "GitHubTarget",
+      "type": "object"
+    },
+    "MilestoneDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_criteria": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AcceptanceCriterion"
+          },
+          "title": "Acceptance Criteria",
+          "type": "array"
+        },
+        "milestone_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "objective_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Objective Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "milestone_id",
+        "objective_id",
+        "title"
+      ],
+      "title": "MilestoneDefinition",
+      "type": "object"
+    },
+    "PostMergeValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "post_merge",
+          "default": "post_merge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Merge Commit"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        },
+        "workflow_ids": {
+          "default": [],
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Workflow Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PostMergeValidation",
+      "type": "object"
+    },
+    "PullRequestChecks": {
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "pr_checks",
+          "default": "pr_checks",
+          "title": "Kind",
+          "type": "string"
+        },
+        "required_checks": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Required Checks",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/GitHubTarget"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "PullRequestChecks",
+      "type": "object"
+    },
+    "WorkflowJob": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "job_id": {
+          "exclusiveMinimum": 0,
+          "title": "Job Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "workflow_job",
+          "default": "workflow_job",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id",
+        "job_id"
+      ],
+      "title": "WorkflowJob",
+      "type": "object"
+    },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attempt"
+        },
+        "head_sha": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Sha"
+        },
+        "kind": {
+          "const": "workflow_run",
+          "default": "workflow_run",
+          "title": "Kind",
+          "type": "string"
+        },
+        "repository": {
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "run_id": {
+          "exclusiveMinimum": 0,
+          "title": "Run Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repository",
+        "run_id"
+      ],
+      "title": "WorkflowRun",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "active_blockers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Blocker"
+      },
+      "title": "Active Blockers",
+      "type": "array"
+    },
     "checkpoint_id": {
       "maxLength": 256,
       "minLength": 1,
@@ -22,6 +397,22 @@
       "title": "Created At",
       "type": "string"
     },
+    "current_milestones": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MilestoneDefinition"
+      },
+      "title": "Current Milestones",
+      "type": "array"
+    },
+    "decisions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchitecturalDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
     "evidence_ids": {
       "default": [],
       "items": {
@@ -38,13 +429,44 @@
       "title": "Execution Id",
       "type": "string"
     },
-    "next_steps": {
+    "next_task_ids": {
       "default": [],
       "items": {
+        "maxLength": 256,
         "minLength": 1,
         "type": "string"
       },
-      "title": "Next Steps",
+      "title": "Next Task Ids",
+      "type": "array"
+    },
+    "pending_dependencies": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "post_merge": "#/$defs/PostMergeValidation",
+            "pr_checks": "#/$defs/PullRequestChecks",
+            "workflow_job": "#/$defs/WorkflowJob",
+            "workflow_run": "#/$defs/WorkflowRun"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PullRequestChecks"
+          },
+          {
+            "$ref": "#/$defs/WorkflowRun"
+          },
+          {
+            "$ref": "#/$defs/WorkflowJob"
+          },
+          {
+            "$ref": "#/$defs/PostMergeValidation"
+          }
+        ]
+      },
+      "title": "Pending Dependencies",
       "type": "array"
     },
     "roadmap_revision": {
@@ -59,7 +481,6 @@
       "type": "string"
     },
     "state_revision": {
-      "default": 0,
       "minimum": 0,
       "title": "State Revision",
       "type": "integer"
@@ -68,12 +489,21 @@
       "minLength": 1,
       "title": "Summary",
       "type": "string"
+    },
+    "unresolved_criteria": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AcceptanceCriterion"
+      },
+      "title": "Unresolved Criteria",
+      "type": "array"
     }
   },
   "required": [
     "checkpoint_id",
     "execution_id",
     "roadmap_revision",
+    "state_revision",
     "created_at",
     "summary"
   ],

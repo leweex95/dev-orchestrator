@@ -1,45 +1,19 @@
-"""Version 1 product planning, history and context contracts."""
+"""Version 1 planning, history and bounded handoff contracts."""
 
-from enum import StrEnum
 from typing import Annotated
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from .v1 import (
+from .base_v1 import Identifier, Text, Versioned
+from .github_v1 import GitHubDependency
+from .v1 import Blocker
+from .work_v1 import (
     AcceptanceCriterion,
-    CommitSha,
-    Contract,
-    Identifier,
-    Text,
-    Versioned,
+    ArchitecturalDecision,
+    MilestoneDefinition,
+    ProductObjective,
+    RoadmapTask,
 )
-
-
-class ProductObjective(Contract):
-    objective_id: Identifier
-    title: Text
-    outcome: Text
-
-
-class MilestoneDefinition(Contract):
-    milestone_id: Identifier
-    objective_id: Identifier
-    title: Text
-    acceptance_criteria: tuple[AcceptanceCriterion, ...] = ()
-
-
-class TaskStatus(StrEnum):
-    TODO = "todo"
-    IN_PROGRESS = "in_progress"
-    BLOCKED = "blocked"
-
-
-class RoadmapTask(Contract):
-    task_id: Identifier
-    milestone_id: Identifier
-    title: Text
-    status: TaskStatus = TaskStatus.TODO
-    acceptance_criteria: tuple[AcceptanceCriterion, ...] = ()
 
 
 class ActiveRoadmap(Versioned):
@@ -50,50 +24,70 @@ class ActiveRoadmap(Versioned):
     objectives: tuple[ProductObjective, ...] = ()
     milestones: tuple[MilestoneDefinition, ...] = ()
     tasks: tuple[RoadmapTask, ...] = ()
+    completed_dependency_ids: tuple[Identifier, ...] = ()
 
     @model_validator(mode="after")
     def validate_references(self) -> "ActiveRoadmap":
-        objectives = {item.objective_id for item in self.objectives}
-        milestones = {item.milestone_id for item in self.milestones}
-        tasks = {item.task_id for item in self.tasks}
+        objectives = {item.objective_id: item for item in self.objectives}
+        milestones = {item.milestone_id: item for item in self.milestones}
+        tasks = {item.task_id: item for item in self.tasks}
         if (len(objectives), len(milestones), len(tasks)) != (
             len(self.objectives),
             len(self.milestones),
             len(self.tasks),
         ):
             raise ValueError("roadmap IDs must be unique within each collection")
-        if any(item.objective_id not in objectives for item in self.milestones):
+        criteria = [c.criterion_id for m in self.milestones for c in m.acceptance_criteria]
+        if len(set(criteria)) != len(criteria):
+            raise ValueError("criterion IDs must be unique across milestones")
+        if any(m.objective_id not in objectives for m in self.milestones):
             raise ValueError("milestone references an unknown objective")
-        if any(item.milestone_id not in milestones for item in self.tasks):
-            raise ValueError("task references an unknown milestone")
+        completed = set(self.completed_dependency_ids)
+        if completed & tasks.keys():
+            raise ValueError("completed dependencies cannot be active tasks")
+        for task in self.tasks:
+            milestone = milestones.get(task.milestone_id)
+            if not milestone or milestone.objective_id != task.objective_id:
+                raise ValueError("task objective and milestone must match")
+            allowed = {c.criterion_id for c in milestone.acceptance_criteria}
+            if not set(task.criterion_ids) <= allowed:
+                raise ValueError("task references a criterion outside its milestone")
+            if not set(task.depends_on) <= tasks.keys() | completed:
+                raise ValueError("task references an unknown dependency")
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(task_id: str) -> None:
+            if task_id in visiting:
+                raise ValueError("task dependency cycle")
+            if task_id in visited or task_id not in tasks:
+                return
+            visiting.add(task_id)
+            for dependency in tasks[task_id].depends_on:
+                visit(dependency)
+            visiting.remove(task_id)
+            visited.add(task_id)
+
+        for task_id in tasks:
+            visit(task_id)
         return self
-
-
-class EvidenceResult(StrEnum):
-    PASSED = "passed"
-    FAILED = "failed"
-    INCONCLUSIVE = "inconclusive"
-
-
-class AcceptanceEvidence(Versioned):
-    evidence_id: Identifier
-    criterion_id: Identifier
-    source: Text
-    result: EvidenceResult
-    observed_at: AwareDatetime
-    head_sha: CommitSha | None = None
 
 
 class ExecutionCheckpoint(Versioned):
     checkpoint_id: Identifier
     execution_id: Identifier
     roadmap_revision: Annotated[int, Field(ge=0)]
-    state_revision: Annotated[int, Field(ge=0)] = 0
+    state_revision: Annotated[int, Field(ge=0)]
     created_at: AwareDatetime
     summary: Text
+    current_milestones: tuple[MilestoneDefinition, ...] = ()
+    unresolved_criteria: tuple[AcceptanceCriterion, ...] = ()
+    decisions: tuple[ArchitecturalDecision, ...] = ()
+    active_blockers: tuple[Blocker, ...] = ()
+    pending_dependencies: tuple[GitHubDependency, ...] = ()
     completed_task_ids: tuple[Identifier, ...] = ()
     evidence_ids: tuple[Identifier, ...] = ()
-    next_steps: tuple[Text, ...] = ()
+    next_task_ids: tuple[Identifier, ...] = ()
 
 
 class DevelopmentRecord(Versioned):
@@ -109,13 +103,14 @@ class DevelopmentRecord(Versioned):
 
 
 class ContextPackage(Versioned):
-    """Bounded handoff for a new conversation. Budget covers UTF-8 JSON bytes."""
+    """Bounded handoff. The checkpoint carries decisions and outstanding obligations."""
 
     package_id: Identifier
     execution_id: Identifier
     checkpoint: ExecutionCheckpoint
     max_bytes: Annotated[int, Field(gt=0)]
     objectives: tuple[ProductObjective, ...] = ()
+    milestones: tuple[MilestoneDefinition, ...] = ()
     tasks: tuple[RoadmapTask, ...] = ()
     instructions: str = ""
 

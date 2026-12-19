@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "FailureCode": {
+      "enum": [
+        "authentication",
+        "rate_limited",
+        "timeout",
+        "unavailable",
+        "invalid_response",
+        "not_found",
+        "conflict",
+        "unknown"
+      ],
+      "title": "FailureCode",
+      "type": "string"
+    },
+    "SubmissionCertainty": {
+      "enum": [
+        "accepted",
+        "not_submitted",
+        "uncertain"
+      ],
+      "title": "SubmissionCertainty",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/FailureCode"
+    },
+    "message": {
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "retryable": {
+      "title": "Retryable",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "submission": {
+      "$ref": "#/$defs/SubmissionCertainty",
+      "default": "not_submitted"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "retryable"
+  ],
+  "title": "ProviderFailure",
+  "type": "object"
+}

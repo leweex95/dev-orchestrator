@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     validate.add_argument("path", type=Path)
     roadmap = commands.add_parser("roadmap", help="Render an active roadmap JSON file")
     roadmap.add_argument("path", type=Path)
+    roadmap.add_argument("--output", type=Path, help="Write the generated Markdown view")
     schema = commands.add_parser("schema", help="Print or export v1 JSON schemas")
     schema.add_argument("name", choices=sorted(SCHEMAS), nargs="?")
     schema.add_argument("--output", type=Path, help="Export all schemas to this directory")
@@ -30,7 +31,11 @@ def main(argv: list[str] | None = None) -> int:
             print("Configuration valid")
         elif args.command == "roadmap":
             state = ActiveRoadmap.model_validate_json(args.path.read_text(encoding="utf-8"))
-            print(render_roadmap(state), end="")
+            view = render_roadmap(state)
+            if args.output:
+                args.output.write_text(view, encoding="utf-8", newline="\n")
+            else:
+                print(view, end="")
         elif args.output:
             if args.name:
                 parser.error("schema name and --output cannot be combined")

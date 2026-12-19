@@ -1,6 +1,6 @@
 # dev-orchestrator
 
-Foundations for an autonomous, event-driven software development orchestrator. The intended engine coordinates long-running conversations, observes GitHub CI independently and generates follow-up prompts. This release establishes contracts and offline adapters; the engine is planned in the roadmap.
+Foundations for autonomous, event-driven software development orchestration. The intended engine coordinates long-running conversations, independently verifies GitHub dependencies and generates follow-up prompts. D0 establishes shared contracts and offline simulations.
 
 ## Getting started
 
@@ -16,15 +16,18 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-The lockfile pins development and runtime dependencies. Update it with `uv lock` when changing dependencies. Export schemas with `uv run dev-orchestrator schema --output schemas/v1`.
+The lockfile pins runtime and development dependencies. Update it with `uv lock` when changing dependencies. Export schemas with `uv run dev-orchestrator schema --output schemas/v1`.
 
 ## Layout
 
-- `src/dev_orchestrator/contracts` contains versioned models and adapter protocols.
-- `src/dev_orchestrator/providers` contains deterministic offline adapters.
+- `src/dev_orchestrator/contracts` contains versioned models and service boundaries.
+- `src/dev_orchestrator/providers` contains deterministic offline simulations.
 - `schemas/v1` contains machine-readable JSON schemas.
-- `docs/architecture.md` defines ownership and integration boundaries.
-- `docs/contracts.md` defines wire semantics and compatibility.
-- `docs/roadmap.md` describes milestones D0–D6.
+- `planning/active-roadmap.json` holds active planning state.
+- `docs/roadmap.md` is the generated roadmap view.
+- `docs/architecture.md` defines D1–D3 ownership and integration boundaries.
+- `docs/contracts.md` specifies response, GitHub, persistence and handoff contracts.
 
-Browser automation belongs outside this repository. TextGenHub is the planned conversational transport behind the provider protocol.
+Regenerate the roadmap with `uv run dev-orchestrator roadmap planning/active-roadmap.json --output docs/roadmap.md`.
+
+Browser automation remains outside this repository. TextGenHub integration belongs to D5.

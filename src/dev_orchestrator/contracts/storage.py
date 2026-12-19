@@ -23,3 +23,11 @@ class EventSink(Protocol):
     async def append(self, event: OrchestrationEvent) -> None:
         """Append an event idempotently by event ID; reject conflicting duplicates."""
         ...
+
+
+class EventStore(EventSink, Protocol):
+    async def read(
+        self, execution_id: str, *, after_sequence: int, limit: int
+    ) -> tuple[OrchestrationEvent, ...]:
+        """Read events in sequence order, starting strictly after the cursor."""
+        ...

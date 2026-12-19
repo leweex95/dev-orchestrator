@@ -43,6 +43,12 @@
   },
   "additionalProperties": false,
   "properties": {
+    "context_max_bytes": {
+      "default": 32768,
+      "exclusiveMinimum": 0,
+      "title": "Context Max Bytes",
+      "type": "integer"
+    },
     "polling": {
       "$ref": "#/$defs/PollingConfig"
     },

@@ -1,32 +1,25 @@
 # Architecture
 
-The intended engine coordinates long-running development conversations with an independent GitHub observation loop. It evaluates responses and current-head CI results to generate follow-up prompts and continue automatically. D0 supplies contracts and offline adapters. Browser automation stays outside this repository. TextGenHub is the planned conversational transport.
+The intended engine coordinates long-running development conversations and independently observes GitHub. It evaluates correlated responses and current execution identities, then generates follow-up prompts and continues according to policy. D0 supplies shared contracts and offline simulations. Browser automation stays outside this repository. TextGenHub integration belongs to D5.
 
-## Ownership
+## Ownership and shared interfaces
 
-| Module or boundary | Owner | Responsibility |
+| Owner | Interface | Responsibility |
 | --- | --- | --- |
-| `contracts/v1.py`, `contracts/roadmap_v1.py`, `schemas/v1/` | Shared contract maintainers | Versioned wire models and schemas |
-| `contracts/response_protocol.py` | Shared contract maintainers | Parse and format the required response footer |
-| `ConversationProvider`, future TextGenHub adapter | D1 | Open or recover sessions, submit idempotently and poll; validate response footers |
-| `GitHubProvider`, future GitHub adapter | D2 | Observe PR heads and normalize checks independently |
-| `StateStore`, `EventSink`, `PlanningStore`, future coordinator and storage | D3 | Route events, coordinate independent polling, persist revisions and planning records |
-| Future follow-up policy | D4 | Decide prompts, required checks and terminal outcomes |
-| Recovery and operational controls | D5–D6 | Reconcile partial writes, bound retries and provide operational verification |
+| Shared contract maintainers | `contracts/*_v1.py`, `contracts/v1.py`, `schemas/v1/` | Versioned wire models, validation and schema compatibility |
+| D1 | `ConversationProvider`, `ResponseValidator`, `PromptGenerator`, `StrategicPrioritizer` | Attachment, asynchronous submission and retrieval, reconciliation, footer validation, correlated prompts and strategic task ordering |
+| D2 | `GitHubProvider`, `GitHubVerifier` | Deterministic PR, workflow run, job and post-merge observation and verification |
+| D3 | `ExecutionCoordinator`, `StateStore`, `EventStore`, `PlanningStore` | Independent polling and event routing, execution decisions, persistent roadmap, checkpoints and restart recovery |
+| D4 | `ContextPackage`, `ExecutionCheckpoint` | Context compaction and conversation rollover implementation |
+| D5 | `ConversationProvider` | TextGenHub production integration |
+| D6 | Coordinator and storage boundaries | Multi-project operation and unattended overnight qualification |
 
-D1, D2 and D3 can implement their boundaries independently against the public protocols. Shared contract changes require coordination with all three owners. Adapters return typed values and surface transport failures. Policy belongs to the coordinator and follow-up policy layer.
+**D1, D2 and D3 can be implemented independently against these shared v1 interfaces without incompatible shared-contract changes.** Each owner can test against the offline providers and typed fixtures. Shared contract changes require coordination with all three owners. D1 owns response and prompt services, D2 owns GitHub verification policy, and D3 owns scheduling, state transitions and persistence.
 
-## Intended execution flow
+## Intended coordination
 
-1. Recover execution state and its checkpoint or create a new execution.
-2. Open a conversation with a stable session key and submit a prompt with a stable request ID. Poll outstanding requests without resubmitting.
-3. Observe the PR head and checks on an independent cadence while the conversation is running.
-4. Route observations as events. Serialize decisions per execution while allowing provider I/O to proceed independently.
-5. Evaluate the response report and current-head checks. Wait, generate a follow-up or finish according to policy.
-6. Persist state revisions and checkpoints. For conversation rollover, open a fresh session and send a bounded context package built from the checkpoint and active planning state.
+D3 starts or resumes an execution from persisted state. It submits a correlated prompt through D1, polls generation independently of D2 observations, and routes observations as ordered events. It uses D2 verification results and D1's structured report to determine the next action. Decisions for one execution are serialized while provider I/O proceeds independently.
 
-A new head invalidates decisions based on older checks. Empty or unknown checks do not establish success. Required-check policy, retry limits and termination criteria are planned policy work.
+Persist the pending prompt and submission receipt. Reconcile uncertain delivery before any resubmission. A changed head or workflow attempt invalidates evidence tied to an earlier identity. Missing and uncertain outcomes require an explicit policy decision. D3 defines durable transitions and recovery across separate event, state and planning writes.
 
-## Failure boundaries
-
-A failed agent response carries an error. Transport failures may raise exceptions. State saves use compare-and-swap revisions. Event append, state save and planning writes are separate operations. D5 will define reconciliation for partial writes and durable recovery guarantees. Stable request IDs and checkpoints must survive rollover.
+D4 implements compaction and rollover using the bounded package and checkpoint contracts. D5 supplies the production conversational transport. D6 qualifies unattended multi-project operation. D0 does not implement these production services.

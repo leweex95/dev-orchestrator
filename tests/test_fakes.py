@@ -1,56 +1,135 @@
 import asyncio
-from datetime import UTC, datetime
 
 import pytest
 
-from dev_orchestrator.contracts.v1 import GitHubSnapshot, GitHubTarget, Prompt, ResponseStatus
-from dev_orchestrator.providers.fakes import FakeConversationProvider, FakeGitHubProvider
+from dev_orchestrator.contracts.github_v1 import (
+    CheckStatus,
+    ExecutionIdentity,
+    GitHubObservation,
+    WorkflowRun,
+    WorkflowRunObservation,
+)
+from dev_orchestrator.contracts.v1 import (
+    AgentReport,
+    ConversationReference,
+    FailureCode,
+    NextAction,
+    ProviderFailure,
+    ResponseStatus,
+    SubmissionCertainty,
+)
+from dev_orchestrator.providers.fakes import (
+    FakeConversationProvider,
+    FakeGitHubProvider,
+    ScriptedReply,
+)
 
 
-def test_conversation_recovery_and_idempotency():
+def test_async_conversation_attachment_and_reconciliation(prompt):
     async def run():
-        provider = FakeConversationProvider(("first", "second"))
-        session = await provider.open(session_key="run")
-        assert await provider.open(session_key="run") == session
-        prompt = Prompt(request_id="r1", text="implement")
-        reply = await provider.send(session.conversation_id, prompt)
-        assert reply.status == ResponseStatus.COMPLETED
-        assert reply.text == "first"
-        assert await provider.send(session.conversation_id, prompt) == reply
-        assert await provider.poll(session.conversation_id, "r1") == reply
+        report = AgentReport(
+            request_id="r1",
+            objective_id="O1",
+            milestone_id="D1",
+            next_action=NextAction.WAIT,
+            summary="CI",
+            rationale="Await checks",
+        )
+        provider = FakeConversationProvider(
+            (
+                ScriptedReply(
+                    text="Done",
+                    report=report,
+                    running_polls=2,
+                    uncertain_submission=True,
+                    reconciliation_polls=1,
+                ),
+            )
+        )
+        conversation = await provider.open(session_key="run")
+        cid = conversation.conversation_id
+        assert await provider.open(session_key="run") == conversation
+        assert await provider.attach(ConversationReference(url=conversation.url)) == conversation
+        assert await provider.attach(ConversationReference(conversation_id=cid)) == conversation
+        receipt = await provider.submit(cid, prompt)
+        assert receipt.certainty == SubmissionCertainty.UNCERTAIN
+        assert await provider.submit(cid, prompt) == receipt
         with pytest.raises(ValueError):
-            await provider.send(session.conversation_id, Prompt(request_id="r1", text="changed"))
-        second = await provider.send(session.conversation_id, Prompt(request_id="r2", text="test"))
-        assert second.text == "second"
-        with pytest.raises(KeyError):
-            await provider.poll(session.conversation_id, "missing")
+            await provider.retrieve(cid, "r1")
+        assert receipt.failure.code == FailureCode.TIMEOUT
+        assert (await provider.reconcile(cid, "r1")).certainty == SubmissionCertainty.UNCERTAIN
+        assert (await provider.reconcile(cid, "r1")).certainty == SubmissionCertainty.ACCEPTED
+        assert (await provider.retrieve(cid, "r1")).status == ResponseStatus.RUNNING
+        assert (await provider.retrieve(cid, "r1")).status == ResponseStatus.RUNNING
+        assert (await provider.retrieve(cid, "r1")).report == report
+        with pytest.raises(ValueError):
+            await provider.submit(cid, prompt.model_copy(update={"text": "Changed"}))
+        assert (
+            await provider.reconcile(cid, "absent")
+        ).certainty == SubmissionCertainty.NOT_SUBMITTED
 
     asyncio.run(run())
 
 
-def test_default_echo_and_unknown_conversation():
+def test_independent_github_transitions(now):
     async def run():
-        provider = FakeConversationProvider()
-        with pytest.raises(KeyError):
-            await provider.send("missing", Prompt(request_id="r", text="hello"))
-        session = await provider.open(session_key="s")
-        reply = await provider.send(session.conversation_id, Prompt(request_id="r", text="hello"))
-        assert reply.text == "Echo: hello"
+        dependency = WorkflowRun(repository="owner/repo", run_id=10)
+        other = WorkflowRun(repository="owner/repo", run_id=20)
+        statuses = (
+            CheckStatus.PENDING,
+            CheckStatus.RUNNING,
+            CheckStatus.TIMED_OUT,
+            CheckStatus.RUNNING,
+            CheckStatus.SUCCESS,
+        )
+        observations = []
+        for index, status in enumerate(statuses):
+            identity = ExecutionIdentity(
+                repository="owner/repo",
+                run_id=10,
+                attempt=1 if index < 3 else 2,
+                head_sha="a" * 40,
+            )
+            observations.append(
+                GitHubObservation(
+                    dependency=dependency,
+                    observed_at=now,
+                    outcome=status,
+                    runs=(
+                        WorkflowRunObservation(execution=identity, workflow_id=1, status=status),
+                    ),
+                )
+            )
+        observations.append(
+            GitHubObservation(
+                dependency=other,
+                observed_at=now,
+                outcome=CheckStatus.MISSING,
+            )
+        )
+        provider = FakeGitHubProvider(tuple(observations))
+        assert (await provider.observe(other)).outcome == CheckStatus.MISSING
+        results = [await provider.observe(dependency) for _ in statuses]
+        assert tuple(result.outcome for result in results) == statuses
+        assert results[-1].runs[0].execution.attempt == 2
+        assert (await provider.observe(dependency)).outcome == CheckStatus.SUCCESS
 
     asyncio.run(run())
 
 
-def test_github_observations_are_independent_and_repeat():
+def test_scripted_provider_failure(prompt):
     async def run():
-        target = GitHubTarget(repository="owner/repo", pull_request=1)
-        time = datetime(2026, 1, 1, tzinfo=UTC)
-        first = GitHubSnapshot(target=target, head_sha="a" * 40, observed_at=time)
-        last = GitHubSnapshot(target=target, head_sha="b" * 40, observed_at=time)
-        provider = FakeGitHubProvider((first, last))
-        assert await provider.observe(target) == first
-        assert await provider.observe(target) == last
-        assert await provider.observe(target) == last
-        with pytest.raises(KeyError):
-            await provider.observe(GitHubTarget(repository="owner/repo", pull_request=2))
+        failure = ProviderFailure(
+            code=FailureCode.UNAVAILABLE,
+            message="Generation failed",
+            retryable=True,
+            submission=SubmissionCertainty.ACCEPTED,
+        )
+        provider = FakeConversationProvider((ScriptedReply(failure=failure),))
+        conversation = await provider.open(session_key="run")
+        await provider.submit(conversation.conversation_id, prompt)
+        response = await provider.retrieve(conversation.conversation_id, prompt.request_id)
+        assert response.status == ResponseStatus.FAILED
+        assert response.failure == failure
 
     asyncio.run(run())
