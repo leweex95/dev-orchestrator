@@ -45,6 +45,12 @@ GitHub links. The caller must supply trustworthy D2 results and fresh evidence.
 For attachment, generate an initial or rollover prompt and submit it through
 the transport after attachment. Every generated prompt reinforces the footer.
 
+Strategic reassessment runs only when the coordinator explicitly requests
+`EventKind.STRATEGIC_REASSESSMENT`. Operational prompts restrict work to the
+event. A successful CI event requests PR review, merge when authorized,
+verification of the merge commit and required post-merge validation. New
+development waits for verified post-merge success.
+
 The strategic reassessment instruction is fixed apart from the configured
 number of proposed tasks. The default is three, with a permitted range of one
 to ten. Local selection orders executable, criterion-linked tasks by priority
@@ -59,8 +65,24 @@ count and submits each correction with a fresh request ID. It decides how to
 handle exhaustion and reconciles uncertain delivery through the provider.
 No retry loop, GitHub polling, browser automation or execution state machine
 is implemented in D1.
+Corrections request only a repaired footer for the preceding response. They
+carry correlation IDs, criterion IDs and a bounded validation error without
+repeating the original development prompt.
 
 D1 owns `agent.py`, the response parser and prompt templates. D2 owns GitHub
 observation and verification policy. D3 owns scheduling, persistence,
 checkpoint writes and execution decisions. Changes to shared v1 models and
 schemas require coordination with all owners.
+
+## D2 and D3 integration
+
+The shared Python interfaces in `contracts/agent_services.py` export
+`EventKind`, `PromptEvent` and `ValidationAttempt`. D3 can call
+`PromptGenerator.generate(..., event=...)` and
+`ResponseValidator.validate_or_correct(...)` or `correction(...)` through
+the protocols. D3 owns attempt counts, fresh request IDs and authorization
+to merge. D2 supplies `GitHubVerification` with the matching pinned identity
+and outcome. D3 routes verified merge and post-merge results as separate events.
+This interface update leaves the GitHub, execution-state and response JSON
+schemas unchanged. Consumers should import the event types from the shared
+contract module.

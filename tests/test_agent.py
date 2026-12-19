@@ -80,7 +80,11 @@ def test_context_and_prompt(context):
     prompt = services.generate(context, request_id="r1")
     assert prompt.outstanding_criterion_ids == ("C1",)
     assert "Offline tests" in prompt.text and "Ship product" in prompt.text
-    assert "2 highest-value" in prompt.text and "Reject tasks" in prompt.text
+    strategic = services.generate(
+        context, request_id="s1", event=PromptEvent(EventKind.STRATEGIC_REASSESSMENT)
+    )
+    assert "2 highest-value" in strategic.text and "Reject tasks" in strategic.text
+    assert "Reject tasks" not in prompt.text
     assert "orchestrator-response-v1" in prompt.text
     assert services.prioritize(context) == context.tasks
     assert (
@@ -155,7 +159,7 @@ def test_validation_and_bounded_corrections(context):
             message, conversation_id="c", prompt=prompt.model_copy(update={"request_id": "x"})
         )
     correction = services.correction(prompt, request_id="r2", attempt=1, error="bad JSON")
-    assert correction and "request_id=r2" in correction.text
+    assert correction and '"request_id": "r2"' in correction.text
     assert services.correction(prompt, request_id="r3", attempt=3, error="bad") is None
     with pytest.raises(ValueError, match="new request"):
         services.correction(prompt, request_id="r", attempt=1, error="bad")
@@ -175,6 +179,89 @@ def test_validation_and_bounded_corrections(context):
         attempt=3,
     )
     assert exhausted.error and exhausted.correction is None
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        EventKind.CI_FAILED,
+        EventKind.CI_SUCCEEDED,
+        EventKind.PR_MERGED,
+        EventKind.POST_MERGE_SUCCEEDED,
+        EventKind.POST_MERGE_FAILED,
+        EventKind.WORKFLOW_CANCELLED,
+        EventKind.WORKFLOW_TIMED_OUT,
+        EventKind.MALFORMED_RESPONSE,
+        EventKind.BLOCKER_RESOLVED,
+        EventKind.MILESTONE_AUDIT,
+        EventKind.ROLLOVER,
+        EventKind.INITIAL,
+    ],
+)
+def test_operational_prompts_do_not_start_strategic_work(context, now, target, kind):
+    status = {
+        EventKind.CI_FAILED: CheckStatus.FAILURE,
+        EventKind.CI_SUCCEEDED: CheckStatus.SUCCESS,
+        EventKind.PR_MERGED: CheckStatus.SUCCESS,
+        EventKind.POST_MERGE_SUCCEEDED: CheckStatus.SUCCESS,
+        EventKind.POST_MERGE_FAILED: CheckStatus.FAILURE,
+        EventKind.WORKFLOW_CANCELLED: CheckStatus.CANCELLED,
+        EventKind.WORKFLOW_TIMED_OUT: CheckStatus.TIMED_OUT,
+    }.get(kind)
+    if kind in (EventKind.PR_MERGED, EventKind.POST_MERGE_SUCCEEDED, EventKind.POST_MERGE_FAILED):
+        dependency = PostMergeValidation(target=target, merge_commit=SHA)
+    else:
+        dependency = WorkflowRun(repository="owner/repo", run_id=9, head_sha=SHA)
+    verification = (
+        GitHubVerification(dependency=dependency, outcome=status, evaluated_at=now)
+        if status
+        else None
+    )
+    prompt = AgentServices().generate(
+        context, request_id="r", event=PromptEvent(kind, verification)
+    )
+    assert "Select the highest-value executable task" not in prompt.text
+    assert "Identify the three highest-value" not in prompt.text
+    assert "orchestrator-response-v1" in prompt.text
+
+
+def test_correction_never_repeats_development_instructions(context):
+    services = AgentServices()
+    original = services.generate(context, request_id="original")
+    original = original.model_copy(update={"text": original.text + "\nUNIQUE_DEVELOPMENT_COMMAND"})
+    correction = services.correction(
+        original, request_id="correction", attempt=1, error="Missing state"
+    )
+    assert correction
+    assert "UNIQUE_DEVELOPMENT_COMMAND" not in correction.text
+    assert original.text not in correction.text
+    assert "Return only the corrected structured response" in correction.text
+    assert "Do not execute tasks" in correction.text
+    assert '"previous_request_id": "original"' in correction.text
+    assert '"request_id": "correction"' in correction.text
+    malformed = services.generate(
+        context,
+        request_id="correction2",
+        event=PromptEvent(EventKind.MALFORMED_RESPONSE, detail="Invalid JSON"),
+    )
+    assert "Do not execute tasks" in malformed.text
+    assert context.model_dump_json() not in malformed.text
+
+
+def test_success_requires_review_authorized_merge_and_post_merge(context, now, target):
+    verification = GitHubVerification(
+        dependency=PullRequestChecks(target=target, head_sha=SHA),
+        outcome=CheckStatus.SUCCESS,
+        evaluated_at=now,
+    )
+    prompt = AgentServices().generate(
+        context, request_id="r", event=PromptEvent(EventKind.CI_SUCCEEDED, verification)
+    )
+    assert "Review the PR" in prompt.text
+    assert "Merge the PR only when authorized" in prompt.text
+    assert "Verify the merge and its commit" in prompt.text
+    assert "required post-merge validation" in prompt.text
+    assert "Wait for verified post-merge success before progressing" in prompt.text
 
 
 def test_state_requirements(context, target):
