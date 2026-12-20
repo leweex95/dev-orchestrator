@@ -153,3 +153,17 @@ saved baseline. [PR #127](https://github.com/leweex95/textgenhub/pull/127)
 released [TextGenHub v3.3.7](https://github.com/leweex95/textgenhub/releases/tag/v3.3.7),
 which retries read-only snapshots for the saved baseline within a bounded
 deadline. Changed history still fails verification.
+
+The clean run at 2a1a6b3ba792a67951f84a5a53c2c9465053bd31
+completed the first CI remediation and then paused on a subsequent submission.
+The [fixture PR](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122604/pull/1)
+remained open. Read-only inspection verified the displayed user turns against
+their saved prompts and the historical assistant turns against saved responses.
+The browser had re-rendered the historical transcript. The uncertain request
+was retained without replay.
+
+[PR #128](https://github.com/leweex95/textgenhub/pull/128) released
+[TextGenHub v3.3.8](https://github.com/leweex95/textgenhub/releases/tag/v3.3.8).
+It records ordered historical identities using the completed request journal.
+Unrecognized turns retain strict raw hashes and changed content remains
+unverified. Full qualification is still required.
