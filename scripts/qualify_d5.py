@@ -68,8 +68,9 @@ def main():
     parser.add_argument("--workflow-id", required=True, type=int)
     parser.add_argument("--session", default=4, type=int)
     parser.add_argument(
-        "--conversation-url-file", type=Path,
-        help="Private file containing an existing dedicated conversation with no outstanding requests",
+        "--conversation-url-file",
+        type=Path,
+        help="Private URL file for a resolved dedicated conversation",
     )
     args = parser.parse_args()
     if sys.platform != "win32":
