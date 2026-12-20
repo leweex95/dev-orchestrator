@@ -210,3 +210,12 @@ short retry budget while retrieving the post-merge response. Read-only
 reconciliation later observed generation in progress. No request was replayed.
 The qualification now allows a longer bounded outage recovery window and
 preserves content-free diagnostic labels. A clean unattended run remains required.
+
+The clean run at ec3a40c1fb485e2515322a3b7aeb12c2f1b0bc8e
+recovered from restart and outage, and remediated the failing
+[workflow](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122610/actions/runs/50654768138)
+to a [successful workflow](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122610/actions/runs/50654954036).
+It paused before merge on invalid GitHub evidence during head refresh.
+A later read-only inspection verified the current head successfully.
+Incomplete GitHub responses now permit bounded read-only retries. Invalid
+evidence never produces a successful verification.

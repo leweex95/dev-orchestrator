@@ -818,6 +818,29 @@ def test_engine_persists_rate_limit_delay(tmp_path, github, monitor):
     run(scenario())
 
 
+def test_incomplete_github_evidence_is_retryable_and_never_success(github, monitor):
+    github.pr["head"] = {}
+    result = run(monitor.inspect(PR))
+    assert not result.health.healthy
+    assert result.health.error.code == GitHubErrorCode.INVALID_RESPONSE
+    assert result.health.error.retryable
+    assert result.verification.outcome != S.SUCCESS
+    github.pr["head"] = {"sha": SHA}
+    github.checks = [github.check()]
+    assert run(monitor.inspect(PR)).verification.outcome == S.SUCCESS
+
+
+def test_truncated_github_json_is_retried_read_only(github):
+    github.failures = [CommandResult(0, "HTTP/2.0 200 OK\n\n{")]
+
+    async def no_wait(seconds):
+        pass
+
+    api = GitHubREST(GitHubMonitorConfig(retries=1), runner=github.runner, sleep=no_wait)
+    assert run(api.get("repos/owner/repo/pulls/7"))["number"] == 7
+    assert len(github.calls) == 2
+
+
 @pytest.mark.parametrize(
     "url",
     [
