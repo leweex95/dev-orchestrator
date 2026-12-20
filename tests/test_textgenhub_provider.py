@@ -20,9 +20,9 @@ from dev_orchestrator.providers.textgenhub import TextGenHubProvider
 def test_compatibility_rejects_wrong_release_and_node(monkeypatch, tmp_path):
     monkeypatch.setattr(adapter, "sys", SimpleNamespace(version_info=(3, 13)))
     monkeypatch.setattr(adapter, "version", lambda _: "3.3.0")
-    with pytest.raises(RuntimeError, match="3.3.1 required"):
+    with pytest.raises(RuntimeError, match="3.3.2 required"):
         adapter.check_textgenhub_compatibility()
-    monkeypatch.setattr(adapter, "version", lambda _: "3.3.1")
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.2")
     monkeypatch.setattr(
         adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v20.0.0")
     )
@@ -105,6 +105,7 @@ def test_durable_submission_reconciliation(provider):
         with pytest.raises(Exception) as exc:
             await provider.submit(conversation.conversation_id, prompt)
         assert exc.value.failure.submission == SubmissionCertainty.UNCERTAIN
+        assert exc.value.failure.retryable
         receipt = await reopened.submit(conversation.conversation_id, prompt)
         assert receipt.certainty == SubmissionCertainty.ACCEPTED
         assert Transport.calls == 1

@@ -28,7 +28,7 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
-TEXTGENHUB_VERSION = "3.3.1"
+TEXTGENHUB_VERSION = "3.3.2"
 
 
 def check_textgenhub_compatibility():
@@ -120,6 +120,7 @@ class TextGenHubProvider:
             "context_exhausted": FailureCode.CONTEXT_EXHAUSTED,
             "conversation_unavailable": FailureCode.UNAVAILABLE,
             "service_unavailable": FailureCode.UNAVAILABLE,
+            "submission_outcome_uncertain": FailureCode.UNAVAILABLE,
         }.get(state, FailureCode.UNKNOWN)
         return ProviderFailure(
             code=code,

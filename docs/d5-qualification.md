@@ -1,7 +1,7 @@
 # D5 Windows qualification
 
-TextGenHub is pinned to [v3.3.1](https://github.com/leweex95/textgenhub/releases/tag/v3.3.1)
-at commit `4841e86bde0b18065ec99622b9d2919e34672770`. The lockfile pins its
+TextGenHub is pinned to [v3.3.2](https://github.com/leweex95/textgenhub/releases/tag/v3.3.2)
+at commit `5effde3375325a519a681188d2aabab4c647e5aa`. The lockfile pins its
 Python dependencies. The installer uses the release's bundled Node lockfile.
 The adapter checks the Python, TextGenHub and Node versions before opening
 conversations.
@@ -36,3 +36,13 @@ Do not replay its requests or reuse its fixture for a new qualification.
 Record GitHub PR heads, merge commits and workflow links alongside the result.
 The bridge applies literal fixture values selected by validated responses.
 It is restricted to this acceptance fixture.
+
+## Acceptance status
+
+**D5 incomplete pending a clean unattended pass.** The first clean run at
+`21e74f6c0e18f845fcc7ebc45544849b7723a432` stopped before PR creation.
+The released v3.3.1 observed a trailing Show more control in the user bubble.
+The request was preserved and reconciled read-only. The upstream fix shipped
+in v3.3.2 through [TextGenHub PR #122](https://github.com/leweex95/textgenhub/pull/122).
+The failed attempt's [fixture baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261220/actions/runs/50621566609)
+passed. Private logs and state remain in the host qualification directory.
