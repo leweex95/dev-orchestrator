@@ -22,6 +22,9 @@ textgenhub = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/dev_orchestrator"]
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
