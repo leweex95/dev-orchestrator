@@ -73,6 +73,35 @@ private registry and journal remain available for investigation. The runner
 also supports attaching an existing dedicated conversation after verifying
 that its prior requests are resolved.
 
+The final clean attempt at `5d5d2e8e938ca7d06dd78b4c225a52af31012aff`
+used TextGenHub v3.3.4 and an existing dedicated conversation. Installation
+and local checks passed. The restarted engine exhausted its submission
+budget before TextGenHub recorded a request. No fixture PR was created.
+The temporary-outage injection and rollover were not reached. D5 remains
+incomplete and v3.3.4 is **not qualified** for unattended operation.
+
+See the [machine-readable evidence](evidence/d5-windows-20261225.json) and
+[fixture baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261225/actions/runs/50628655071).
+The sanitized execution log is recorded in
+[d5-windows-20261225.log](evidence/d5-windows-20261225.log). Full logs and
+the registry remain private on the Windows host.
+
+### Remaining blocker
+
+The released transport returned `service_unavailable` with
+`browser_operation_interrupted` before recording the request. Read-only
+reconciliation confirmed the request ID was absent. The adapter retried
+within its durable budget and paused after three attempts. The transport's
+generic error obscures which browser operation failed.
+
+For the next upstream investigation, record content-free operation stages
+and exception classes around browser connection, profile verification,
+addressed navigation, DOM snapshot and composer preparation. Preserve the
+request journal and never click Send again after an uncertain click.
+Reproduce on the authenticated Windows profile with a fresh disposable
+fixture, then repeat the complete clean qualification. Do not treat the
+earlier experimental live cycle as release qualification.
+
 The fifth clean attempt at `d559a6a452f16125eb050d595bc417f8b54e4832`
 attached to a previously completed dedicated conversation. TextGenHub returned
 a service error before recording the new request. Read-only reconciliation

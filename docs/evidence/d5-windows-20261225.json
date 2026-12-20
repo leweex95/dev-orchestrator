@@ -1,0 +1,39 @@
+{
+  "status": "incomplete",
+  "tested_commit": "5d5d2e8e938ca7d06dd78b4c225a52af31012aff",
+  "textgenhub": {
+    "version": "3.3.4",
+    "commit": "6ff840132e28d6e8e5fe8a396bd1c2ef8d117ea9",
+    "release": "https://github.com/leweex95/textgenhub/releases/tag/v3.3.4"
+  },
+  "fixture": "https://github.com/leweex95/dev-orchestrator-d5-qualification-20261225",
+  "baseline_commit": "508fa5d3a37526dd0aefc7f7b083aaacaa975b35",
+  "baseline_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-20261225/actions/runs/50628655071",
+  "orchestrator_ci": "https://github.com/leweex95/dev-orchestrator/actions/runs/50628787950",
+  "result": {
+    "phase": "submitting",
+    "control": "paused",
+    "generation": 0,
+    "restart_recovered": true,
+    "outage_injected": false,
+    "submissions": 1,
+    "unique_request_ids": 1,
+    "submission_attempts": 3,
+    "diagnostic": "Submission attempt budget exhausted",
+    "fixture_prs": 0
+  },
+  "acceptance": {
+    "clean_locked_install": "passed",
+    "existing_conversation_attachment": "initialized",
+    "structured_response_retrieval": "blocked",
+    "ci_failure_remediation": "blocked",
+    "merge_and_post_merge": "blocked",
+    "strategic_next_task": "blocked",
+    "restart": "process restarted with persisted state",
+    "rollover": "blocked",
+    "temporary_outage_recovery": "not reached",
+    "duplicate_submission": "one durable request ID; no remote request recorded",
+    "unattended_completion": "failed"
+  },
+  "private_evidence": "Windows qualification directory d5-qualification-private-6 contains the full log, result and SQLite state. Conversation URLs and registry are private."
+}

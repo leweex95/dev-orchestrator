@@ -1,5 +1,8 @@
 # D5 Windows live acceptance
 
+This is the historical experimental run. The current released-build
+qualification status and evidence are in [D5 Windows qualification](d5-qualification.md).
+
 ## Result
 
 The live cycle completed using an experimental TextGenHub candidate and a
