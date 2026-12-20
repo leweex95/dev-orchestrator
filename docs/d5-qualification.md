@@ -237,3 +237,21 @@ The successor selected T2 and retained unique request identities. Final
 acceptance paused because an obsolete task proposal referenced a criterion
 just verified. The engine now discards fully satisfied proposals within the
 verified milestone scope. A clean run on the correction is still required.
+
+### Passed Windows qualification
+
+The clean unattended run at
+97ac6cc389ea5fcc3c6226b9cb321c03049ee394 passed using the released
+TextGenHub v3.4.1. The machine-readable result is in
+[d5-windows-acceptance.json](evidence/d5-windows-acceptance.json).
+The run recovered from a controlled restart and injected temporary outage,
+remediated a real failing CI run, verified both merges and post-merge
+workflows, and continued T2 in a distinct successor conversation.
+The transport recorded ten distinct request IDs, each submitted once.
+The bootstrap request was also submitted once.
+
+The qualification bridge applied the validated agent's literal fixture
+instructions and merged only independently verified heads. The run required
+no manual continuation prompts or source patches. Conversation rollover
+was agent-requested. Private conversation identities and content remain on
+the Windows host.
