@@ -228,3 +228,12 @@ registered that SHA as a new PR head. It now recognizes the redundant reference
 only when it matches the independently verified merged PR or merge commit.
 Unrelated SHAs remain unverified. The qualification prompt also distinguishes
 the evidence SHA from a PR head. Full qualification remains pending.
+
+The clean run at 6b8b2c67fa29b41f96370969a6ef912e96fd30d1
+completed [PR 1](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/pull/1)
+and [PR 2](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/pull/2),
+including [successor post-merge CI](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/actions/runs/50659575791).
+The successor selected T2 and retained unique request identities. Final
+acceptance paused because an obsolete task proposal referenced a criterion
+just verified. The engine now discards fully satisfied proposals within the
+verified milestone scope. A clean run on the correction is still required.

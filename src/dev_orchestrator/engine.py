@@ -1575,7 +1575,16 @@ class Engine:
         tasks = list(roadmap.tasks)
         active = {t.task_id: t for t in tasks}
         for task in state.proposed_tasks:
-            if task.task_id in active and set(task.criterion_ids) <= existing:
+            # A proposal can become obsolete while its evidence is being verified.
+            # Drop it only when its scope is known and every criterion is satisfied.
+            if (
+                task.objective_id == milestone.objective_id
+                and task.milestone_id == milestone.milestone_id
+                and task.criterion_ids
+                and set(task.criterion_ids) <= existing
+                and set(task.criterion_ids)
+                <= {c.criterion_id for c in milestone.acceptance_criteria}
+            ):
                 continue
             if (
                 task.objective_id != milestone.objective_id

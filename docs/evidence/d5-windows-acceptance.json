@@ -9,15 +9,18 @@
     "release": "https://github.com/leweex95/textgenhub/releases/tag/v3.4.1"
   },
   "latest_completed_attempt": {
-    "tested_commit": "2095f2b7e61dddd8f65dbebc8eb946a929c63c06",
+    "tested_commit": "6b8b2c67fa29b41f96370969a6ef912e96fd30d1",
     "clean_checkout": true,
-    "repository": "leweex95/dev-orchestrator-d5-qualification-2026122611",
-    "pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/pull/1",
-    "remediated_head": "5e377c3f2216b9a1d459696d1852da4e4f1eb7a7",
-    "merge_commit": "8db1615ef0d529810147fd4761f1f40abf2a3cc8",
-    "failed_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50655696773",
-    "successful_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50655884828",
-    "post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50656223652",
+    "repository": "leweex95/dev-orchestrator-d5-qualification-2026122612",
+    "pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/pull/1",
+    "remediated_head": "8a3cfd0d6418e110bbbab66562a8614ec7b53a32",
+    "merge_commit": "151ecba0967ae90df31b9cd4e75bbc4e76300378",
+    "failed_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/actions/runs/50658168516",
+    "successful_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/actions/runs/50658415607",
+    "post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/actions/runs/50659308387",
+    "successor_pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/pull/2",
+    "successor_merge_commit": "12eb946cdb959d32449a3b89cc6b30bf58aed786",
+    "successor_post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122612/actions/runs/50659575791",
     "criteria": {
       "existing_conversation_attachment": "passed",
       "structured_response_validation": "passed",
@@ -27,13 +30,13 @@
       "post_merge_validation": "passed",
       "process_restart": "passed",
       "temporary_outage_recovery": "passed",
-      "strategic_continuation": "unverified",
-      "conversation_rollover": "unverified",
+      "strategic_continuation": "passed",
+      "conversation_rollover": "passed",
       "duplicate_submission_prevention": "passed"
     },
-    "submissions": 5,
-    "unique_request_ids": 5,
-    "blocker": "A redundant PR reference cited the merge SHA as the head. The engine registered it as a new PR head and paused after bounded retries."
+    "submissions": 10,
+    "unique_request_ids": 10,
+    "blocker": "Final acceptance paused because a proposed task referenced a criterion that had just been verified. A corrected clean run is required."
   },
   "qualification_requirement": "A clean unattended run must pass all criteria before D5 is complete."
 }

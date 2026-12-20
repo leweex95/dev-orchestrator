@@ -692,6 +692,7 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
                     milestone_completion_claim=True,
                     evidence=(evidence,),
                     pull_requests=post_merge_refs,
+                    next_tasks=(planning().tasks[0].model_copy(update={"task_id": "T3"}),),
                 )
             ),
         ]
