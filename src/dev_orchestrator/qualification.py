@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .contracts.base_v1 import Contract
 
@@ -15,16 +15,20 @@ from .contracts.base_v1 import Contract
 class QualificationPolicy(Contract):
     minimum_active_seconds: Annotated[int, Field(ge=1)] = 28800
     maximum_wall_seconds: Annotated[int, Field(ge=1)] = 36000
-    maximum_gap_seconds: Annotated[float, Field(gt=0)] = 90
+    maximum_gap_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 90
     minimum_coverage: Annotated[float, Field(gt=0, le=1)] = 0.99
     minimum_concurrent_seconds: Annotated[int, Field(ge=1)] = 300
     maximum_restarts: Annotated[int, Field(ge=0)] = 0
     minimum_ci_recoveries: Annotated[int, Field(ge=0)] = 1
     minimum_conversation_recoveries: Annotated[int, Field(ge=0)] = 1
 
+    @model_validator(mode="after")
     def validate_window(self):
         if self.maximum_wall_seconds < self.minimum_active_seconds:
             raise ValueError("Wall limit must cover minimum active duration")
+        if self.maximum_wall_seconds < self.minimum_concurrent_seconds:
+            raise ValueError("Wall limit must cover minimum concurrent duration")
+        return self
 
 
 class EvidenceChain:
@@ -117,9 +121,11 @@ def assess(entries, policy, audit=None):
         reasons.append("Independent live audit missing or unavailable")
     elif audit.get("missing"):
         reasons.extend(audit["missing"])
-    if audit and audit.get("failed"):
+    if wall > policy.maximum_wall_seconds:
+        reasons.append("Maximum wall duration exceeded")
+    if wall > policy.maximum_wall_seconds or (audit and audit.get("failed")):
         verdict = "FAIL"
-        reasons.extend(audit["failed"])
+        reasons.extend((audit or {}).get("failed", []))
     elif reasons:
         verdict = "INCOMPLETE"
     else:

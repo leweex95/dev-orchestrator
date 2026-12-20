@@ -168,6 +168,9 @@ The default policy requires 28,800 active seconds, 300 seconds of concurrent
 project evidence, 99% coverage, gaps at most 90 seconds and zero restarts.
 It allows up to 36,000 wall seconds. Configure stricter thresholds with
 `--policy policy.json`. The active minimum cannot fall below eight hours.
+The wall limit must cover both minimum active and concurrent durations.
+Policies are validated on construction. Exceeding the wall limit produces FAIL
+even when the active and concurrent thresholds have been met.
 For example
 
 ```json

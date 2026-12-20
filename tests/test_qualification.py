@@ -27,6 +27,88 @@ def heartbeat(seconds, count, session="one", kind="sample"):
     }
 
 
+@pytest.mark.parametrize(
+    "values, message",
+    [
+        ({"minimum_active_seconds": 41, "maximum_wall_seconds": 40}, "active duration"),
+        (
+            {
+                "minimum_concurrent_seconds": 41,
+                "maximum_wall_seconds": 40,
+                "minimum_active_seconds": 20,
+            },
+            "concurrent duration",
+        ),
+    ],
+)
+def test_policy_rejects_impossible_windows_at_construction(values, message):
+    with pytest.raises(ValueError, match=message):
+        QualificationPolicy(**values)
+    with pytest.raises(ValueError, match=message):
+        QualificationPolicy.model_validate_json(json.dumps(values))
+
+
+@pytest.mark.parametrize("gap", [float("inf"), float("nan")])
+def test_policy_rejects_nonfinite_gap(gap):
+    with pytest.raises(ValueError):
+        QualificationPolicy(maximum_gap_seconds=gap)
+
+
+def test_wall_limit_fails_even_when_active_thresholds_pass():
+    policy = QualificationPolicy(
+        minimum_active_seconds=20,
+        maximum_wall_seconds=25,
+        maximum_gap_seconds=15,
+        minimum_concurrent_seconds=1,
+    )
+    entries = [heartbeat(0, 0, kind="start"), heartbeat(10, 1), heartbeat(20, 2)]
+    assert assess(entries, policy, {"verified": True})["verdict"] == "PASS"
+    entries.append(heartbeat(26, 3))
+    result = assess(entries, policy, {"verified": True})
+    assert result["active_seconds"] == 26
+    assert result["verdict"] == "FAIL"
+    assert "Maximum wall duration exceeded" in result["reasons"]
+    assert assess(entries, policy)["verdict"] == "FAIL"
+
+
+def test_recovered_chain_requires_complete_evidence_and_respects_restart_budget(tmp_path):
+    path = tmp_path / "progress.jsonl"
+    chain = EvidenceChain(path, "a" * 40)
+    chain.append(heartbeat(0, 0, kind="start"))
+    chain.append(heartbeat(10, 1))
+    recovered = EvidenceChain(path, "a" * 40)
+    recovered.append(heartbeat(11, 0, "two", "start"))
+    recovered.append(heartbeat(21, 1, "two"))
+    policy = QualificationPolicy(
+        minimum_active_seconds=20,
+        maximum_wall_seconds=30,
+        minimum_concurrent_seconds=1,
+        maximum_restarts=1,
+        minimum_coverage=0.9,
+    )
+    entries = EvidenceChain(path, "a" * 40).entries
+    assert assess(entries, policy)["verdict"] == "INCOMPLETE"
+    assert assess(entries, policy, {"verified": True, "missing": ["PR"]})["verdict"] == "INCOMPLETE"
+    result = assess(entries, policy, {"verified": True})
+    assert result["verdict"] == "PASS"
+    assert result["active_seconds"] == 20
+    assert result["downtime_seconds"] == 1
+    assert result["restarts"] == 1
+    assert (
+        assess(
+            entries,
+            QualificationPolicy(
+                minimum_active_seconds=20,
+                maximum_wall_seconds=30,
+                minimum_concurrent_seconds=1,
+                minimum_coverage=0.9,
+            ),
+            {"verified": True},
+        )["verdict"]
+        == "INCOMPLETE"
+    )
+
+
 def test_active_time_requires_advancing_heartbeats_and_live_audit():
     policy = QualificationPolicy(
         minimum_active_seconds=20,
@@ -47,7 +129,10 @@ def test_active_time_requires_advancing_heartbeats_and_live_audit():
 
 def test_restart_and_sampling_gap_never_credit_downtime():
     policy = QualificationPolicy(
-        minimum_active_seconds=20, maximum_wall_seconds=100, maximum_gap_seconds=15
+        minimum_active_seconds=20,
+        maximum_wall_seconds=100,
+        maximum_gap_seconds=15,
+        minimum_concurrent_seconds=1,
     )
     entries = [
         heartbeat(0, 0, kind="start"),
@@ -87,7 +172,9 @@ def test_empty_live_evidence_cannot_qualify(tmp_path):
     assert (
         assess(
             [heartbeat(0, 0, kind="start"), heartbeat(10, 1)],
-            QualificationPolicy(minimum_active_seconds=1, maximum_wall_seconds=10),
+            QualificationPolicy(
+                minimum_active_seconds=1, maximum_wall_seconds=10, minimum_concurrent_seconds=1
+            ),
             audit,
         )["verdict"]
         == "INCOMPLETE"
