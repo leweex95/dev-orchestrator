@@ -271,7 +271,9 @@ class GitHubREST:
                 )
             except (ValueError, TypeError):
                 error = GitHubError(
-                    code=GitHubErrorCode.INVALID_RESPONSE, message="Invalid GitHub response"
+                    code=GitHubErrorCode.INVALID_RESPONSE,
+                    message="Invalid GitHub response",
+                    retryable=True,
                 )
             if not error.retryable or attempt == self.config.retries:
                 raise GitHubAPIError(error)
@@ -365,6 +367,7 @@ class ReadOnlyGitHubMonitor:
             error = GitHubError(
                 code=GitHubErrorCode.INVALID_RESPONSE,
                 message=f"Invalid or inconsistent GitHub evidence: {type(exc).__name__}",
+                retryable=True,
             )
             observation = self._unknown(dependency, error.message)
         verification = self.verifier.verify(dependency, observation)

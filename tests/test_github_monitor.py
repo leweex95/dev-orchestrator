@@ -196,6 +196,17 @@ def test_pending_success_failure_and_optional(github, monitor):
     assert outcome(monitor) == S.FAILURE
 
 
+def test_remediation_discovers_new_head_without_accepting_stale_pin(github, monitor):
+    old = PullRequestChecks(target=TARGET, head_sha=SHA)
+    github.pr["head"]["sha"] = OTHER
+    github.checks = [github.check(sha=OTHER)]
+    with pytest.raises(ProviderError):
+        run(monitor.observe(old))
+    current = run(monitor.observe(PR))
+    assert current.pull_request.head_sha == OTHER
+    assert current.outcome == S.SUCCESS
+
+
 def test_multiple_required_mixed_and_missing(github, monitor):
     github.required = ["test", "lint", "build"]
     github.checks = [github.check(), github.check("lint", conclusion="failure")]
@@ -614,7 +625,8 @@ def test_url_workflows_progress_through_engine(tmp_path, github, monitor, suffix
     run(scenario())
 
 
-def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monitor):
+@pytest.mark.parametrize("post_merge_sha", [None, OTHER, MERGE])
+def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monitor, post_merge_sha):
     from test_engine import ScriptConversation, planning, report, until
 
     from dev_orchestrator.agent import AgentServices
@@ -656,6 +668,18 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
         result=EvidenceResult.PASSED,
         observed_at=run(monitor.observe(PR)).observed_at,
     )
+    post_merge_refs = (
+        (
+            ReferencedPullRequest(
+                repository="owner/repo",
+                number=7,
+                url="https://github.com/owner/repo/pull/7",
+                head_sha=post_merge_sha,
+            ),
+        )
+        if post_merge_sha
+        else ()
+    )
     conversation = ScriptConversation(
         [
             lambda p: pr_reply(p, SHA),
@@ -663,7 +687,12 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
             lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
             lambda p: ScriptedReply(
                 report=report(
-                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                    p,
+                    AgentState.COMPLETE,
+                    milestone_completion_claim=True,
+                    evidence=(evidence,),
+                    pull_requests=post_merge_refs,
+                    next_tasks=(planning().tasks[0].model_copy(update={"task_id": "T3"}),),
                 )
             ),
         ]
@@ -805,6 +834,29 @@ def test_engine_persists_rate_limit_delay(tmp_path, github, monitor):
         assert SQLiteStore(tmp_path / "rate.db").load("E").retry_at == state.retry_at
 
     run(scenario())
+
+
+def test_incomplete_github_evidence_is_retryable_and_never_success(github, monitor):
+    github.pr["head"] = {}
+    result = run(monitor.inspect(PR))
+    assert not result.health.healthy
+    assert result.health.error.code == GitHubErrorCode.INVALID_RESPONSE
+    assert result.health.error.retryable
+    assert result.verification.outcome != S.SUCCESS
+    github.pr["head"] = {"sha": SHA}
+    github.checks = [github.check()]
+    assert run(monitor.inspect(PR)).verification.outcome == S.SUCCESS
+
+
+def test_truncated_github_json_is_retried_read_only(github):
+    github.failures = [CommandResult(0, "HTTP/2.0 200 OK\n\n{")]
+
+    async def no_wait(seconds):
+        pass
+
+    api = GitHubREST(GitHubMonitorConfig(retries=1), runner=github.runner, sleep=no_wait)
+    assert run(api.get("repos/owner/repo/pulls/7"))["number"] == 7
+    assert len(github.calls) == 2
 
 
 @pytest.mark.parametrize(

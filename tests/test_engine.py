@@ -950,6 +950,40 @@ def test_failure_routes_immediately_then_rechecks_pending(tmp_path):
     run(scenario())
 
 
+@pytest.mark.parametrize("changed", [False, True])
+@pytest.mark.parametrize("originally_pinned", [False, True])
+def test_remediation_rechecks_and_pins_new_pr_head(tmp_path, changed, originally_pinned):
+    dep = PullRequestChecks(target=TARGET, head_sha=A if originally_pinned else None)
+    discovery = PullRequestChecks(target=TARGET)
+    pinned = PullRequestChecks(target=TARGET, head_sha=B)
+
+    def observation(selector, sha, outcome):
+        result = pr_obs(PullRequestChecks(target=TARGET, head_sha=sha), outcome)
+        return result.model_copy(update={"dependency": selector})
+
+    engine, _, _ = make_engine(
+        tmp_path / "remediation.db",
+        [waiting(dep), waiting(dep)],
+        (
+            observation(dep, A, CheckStatus.FAILURE),
+            observation(discovery, B if changed else A, CheckStatus.SUCCESS),
+            observation(pinned, B, CheckStatus.SUCCESS),
+        ),
+    )
+
+    async def scenario():
+        await until(engine, lambda s: s.phase == Phase.MONITORING)
+        await until(engine, lambda s: s.next_event == "ci_failed")
+        if changed:
+            registered = await until(engine, lambda s: s.phase == Phase.MONITORING)
+            assert registered.dependencies == (pinned,)
+        else:
+            paused = await until(engine, lambda s: s.control == Control.PAUSED)
+            assert "new PR head" in paused.diagnostic
+
+    run(scenario())
+
+
 def test_elapsed_generation_deadline_and_resume_without_resubmission(tmp_path):
     engine, conversation, _ = make_engine(
         tmp_path / "s.db",
@@ -1034,6 +1068,25 @@ def test_raw_malformed_response_uses_bounded_correction(tmp_path):
     correction = conversation.submissions[1].text
     assert "Return only the corrected structured response" in correction
     assert "Reassess the current project" not in correction
+
+
+def test_operator_can_reopen_exhausted_correction_without_resubmitting(tmp_path):
+    engine, conversation, _ = make_engine(
+        tmp_path / "correction.db",
+        [lambda p: ScriptedReply(raw_message="No structured footer") for _ in range(3)],
+        retries=RetryPolicy(corrections=1),
+    )
+    paused = run(until(engine, lambda s: s.control == Control.PAUSED))
+    count = len(conversation.submissions)
+    with pytest.raises(ValueError):
+        engine.retry_correction(paused.execution_id, reason=" ")
+    reopened = engine.retry_correction(paused.execution_id, reason="Fixed response instructions")
+    assert reopened.control == Control.ACTIVE
+    assert reopened.corrections == 0
+    assert reopened.prompt == paused.prompt
+    assert len(conversation.submissions) == count
+    with pytest.raises(ValueError):
+        engine.retry_correction(paused.execution_id, reason="Already active")
 
 
 def test_retrieval_failure_retries_with_persisted_backoff_without_resubmission(tmp_path):

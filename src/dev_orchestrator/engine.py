@@ -244,6 +244,33 @@ class Engine:
                 self.store.release(state.product, owner)
         return state
 
+    def retry_correction(self, execution_id: str, *, reason: str) -> EngineState:
+        """Operator recovery after fixing a correction integration. Retain the response."""
+        if not reason.strip():
+            raise ValueError("A correction recovery reason is required")
+        state = self.store.load(execution_id)
+        owner = str(uuid4())
+        self.store.acquire(state.product, owner, state.retries.lease_seconds)
+        try:
+            state = self.store.load(execution_id)
+            if (
+                state.control != Control.PAUSED
+                or state.phase != Phase.GENERATING
+                or state.diagnostic != "Response correction budget exhausted"
+                or not state.prompt
+            ):
+                raise ValueError("Execution is not paused at the correction boundary")
+            return self._commit(
+                state,
+                owner,
+                "correction.reopened",
+                control=Control.ACTIVE,
+                corrections=0,
+                diagnostic=f"Correction recovery: {reason[:300]}",
+            )
+        finally:
+            self.store.release(state.product, owner)
+
     def stop(self, execution_id: str) -> EngineState:
         return self.control(execution_id, Control.STOPPED)
 
@@ -1085,6 +1112,24 @@ class Engine:
                 for r in state.results
                 if r.observation.pull_request
             )
+            # A post-merge response may cite the verified merge commit alongside
+            # its PR. The merge commit is never a PR head or a new CI selector.
+            # Reuse only independently verified evidence for this exact PR.
+            if not known and state.next_event == EventKind.POST_MERGE_SUCCEEDED.value:
+                known = any(
+                    isinstance(r.dependency, PostMergeValidation)
+                    and r.dependency.target == target
+                    and r.verification.outcome == CheckStatus.SUCCESS
+                    and r.observation.pull_request
+                    and r.observation.pull_request.state == PullRequestState.MERGED
+                    and pr.head_sha
+                    in (
+                        None,
+                        r.observation.pull_request.head_sha,
+                        r.observation.pull_request.merge_commit,
+                    )
+                    for r in state.results
+                )
             if not known and not any(
                 isinstance(d, (PullRequestChecks, PostMergeValidation)) and d.target == target
                 for d in deps
@@ -1148,11 +1193,44 @@ class Engine:
             )
         deps = list(dict.fromkeys(deps))
         if deps:
-            previous = {r.dependency for r in state.results}
-            if any(dep in previous for dep in report.github_dependencies):
-                return self._pause(
-                    state, owner, "Repeated dependency requires a new execution identity"
-                )
+            previous = {r.dependency: r for r in state.results}
+            refreshed = []
+            for dep in deps:
+                prior = previous.get(dep)
+                if prior:
+                    # Remediation may reuse a PR selector. Establish the new head
+                    # independently and pin it before registering another wait.
+                    if not (
+                        isinstance(dep, PullRequestChecks)
+                        and state.next_event == EventKind.CI_FAILED.value
+                        and prior.verification.outcome in FAILURE
+                        and prior.observation.pull_request
+                    ):
+                        return self._pause(
+                            state, owner, "Repeated dependency requires a new execution identity"
+                        )
+                    # Discover the current head without asserting the old pin.
+                    # Verify the selector and then pin the independently observed SHA.
+                    discovery = dep.model_copy(update={"head_sha": None})
+                    observation = await self._io(self.github.observe(discovery), state)
+                    await self._verified(
+                        discovery, observation, state.retries.observation_max_age_seconds
+                    )
+                    pr = observation.pull_request
+                    if (
+                        not pr
+                        or pr.state != PullRequestState.OPEN
+                        or not pr.head_sha
+                        or pr.head_sha == prior.observation.pull_request.head_sha
+                    ):
+                        return self._pause(
+                            state, owner, "Remediation requires a verified new PR head"
+                        )
+                    dep = dep.model_copy(update={"head_sha": pr.head_sha})
+                    if dep in previous:
+                        return self._pause(state, owner, "Remediation head was already observed")
+                refreshed.append(dep)
+            deps = list(dict.fromkeys(refreshed))
             cycles = state.stagnant_cycles + int(bool(report.github_dependencies))
             if cycles >= state.retries.no_progress:
                 return self._pause(
@@ -1497,7 +1575,16 @@ class Engine:
         tasks = list(roadmap.tasks)
         active = {t.task_id: t for t in tasks}
         for task in state.proposed_tasks:
-            if task.task_id in active and set(task.criterion_ids) <= existing:
+            # A proposal can become obsolete while its evidence is being verified.
+            # Drop it only when its scope is known and every criterion is satisfied.
+            if (
+                task.objective_id == milestone.objective_id
+                and task.milestone_id == milestone.milestone_id
+                and task.criterion_ids
+                and set(task.criterion_ids) <= existing
+                and set(task.criterion_ids)
+                <= {c.criterion_id for c in milestone.acceptance_criteria}
+            ):
                 continue
             if (
                 task.objective_id != milestone.objective_id

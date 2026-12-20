@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "product": "d5-live",
+  "objectives": [
+    {"objective_id": "O1", "title": "Qualify live orchestration",
+     "outcome": "Deliver two independently verified fixture changes",
+     "constraints": ["Only the dedicated disposable repository may be modified."]}
+  ],
+  "milestones": [
+    {"milestone_id": "D5", "objective_id": "O1", "title": "Live transport acceptance",
+     "acceptance_criteria": [
+       {"criterion_id": "C1", "description": "First PR passes CI after remediation and merge."},
+       {"criterion_id": "C2", "description": "Second strategic task passes post-merge CI."}
+     ]}
+  ],
+  "tasks": [
+    {"task_id": "T1", "objective_id": "O1", "milestone_id": "D5",
+     "title": "Exercise controlled CI failure and remediation", "priority": "high",
+     "rationale": "Verify autonomous recovery", "criterion_ids": ["C1"]},
+    {"task_id": "T2", "objective_id": "O1", "milestone_id": "D5",
+     "title": "Verify continuation in the successor conversation", "priority": "normal",
+     "rationale": "Verify strategic continuity", "criterion_ids": ["C2"], "depends_on": ["T1"]}
+  ]
+}

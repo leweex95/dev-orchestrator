@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "milestone": "D5",
+  "status": "passed",
+  "platform": "Windows",
+  "python": "3.13",
+  "textgenhub": {
+    "version": "3.4.1",
+    "commit": "aaea519c3c330da9a3bfbf11a884175c227ed1d3",
+    "release": "https://github.com/leweex95/textgenhub/releases/tag/v3.4.1"
+  },
+  "qualification": {
+    "tested_commit": "97ac6cc389ea5fcc3c6226b9cb321c03049ee394",
+    "clean_checkout": true,
+    "unattended": true,
+    "source_patches": false,
+    "manual_continuation_prompts": false,
+    "phase": "complete",
+    "repository": "leweex95/dev-orchestrator-d5-qualification-2026122613",
+    "first_cycle": {
+      "pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/pull/1",
+      "failed_head": "d9143d1d2d4361590fedc249da23149b598ee894",
+      "failed_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/actions/runs/50660363080",
+      "remediated_head": "6db19513fcddc48088392fcfa5727cab033c6eb8",
+      "successful_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/actions/runs/50660540265",
+      "merge_commit": "17e7302f25cd505191d676f779e7609f9f0c19b5",
+      "post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/actions/runs/50661481977"
+    },
+    "successor_cycle": {
+      "pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/pull/2",
+      "head": "f5d1705a04e2f57d6a0cb4d04f5acf857a520f31",
+      "successful_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/actions/runs/50661489523",
+      "merge_commit": "51180b22b1b3481b0721e0e4c103458196605ac1",
+      "post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/actions/runs/50661788490"
+    },
+    "criteria": {
+      "existing_conversation_attachment": "passed",
+      "structured_response_validation": "passed",
+      "actual_pr_creation": "passed",
+      "ci_failure_remediation": "passed",
+      "authorized_merge": "passed",
+      "post_merge_validation": "passed",
+      "process_restart": "passed",
+      "temporary_outage_recovery": "passed",
+      "strategic_continuation": "passed",
+      "conversation_rollover": "passed",
+      "duplicate_submission_prevention": "passed"
+    },
+    "continuity": {
+      "generations": [
+        0,
+        1
+      ],
+      "rollover_stage": "complete",
+      "distinct_predecessor_and_successor": true,
+      "rollover_trigger": "agent requested",
+      "submissions": 10,
+      "unique_request_ids": 10,
+      "maximum_remote_submissions_per_request": 1,
+      "bootstrap_submissions": 1
+    },
+    "qualification_controls": {
+      "temporary_outage": "injected",
+      "restart": "controlled",
+      "fixture_actions": "The test bridge applied the validated agent's literal fixture instructions and merged only independently verified heads."
+    },
+    "evidence": [
+      {
+        "criterion_id": "C1",
+        "source": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/pull/1",
+        "head_sha": "17e7302f25cd505191d676f779e7609f9f0c19b5"
+      },
+      {
+        "criterion_id": "C2",
+        "source": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122613/pull/2",
+        "head_sha": "51180b22b1b3481b0721e0e4c103458196605ac1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+submit event=strategic_reassessment task=T1 generation=0
+{"phase":"submitting","control":"active","event":"strategic_reassessment","task":"T1","generation":0,"diagnostic":"Awaiting submission reconciliation"}
+Controlled process restart
+submit event=strategic_reassessment task=T1 generation=0
+submit event=strategic_reassessment task=T1 generation=0
+{"phase":"submitting","control":"paused","event":"strategic_reassessment","task":"T1","generation":0,"diagnostic":"Submission attempt budget exhausted"}
