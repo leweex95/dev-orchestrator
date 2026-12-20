@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "milestone": "D5",
+  "status": "incomplete",
+  "platform": "Windows",
+  "textgenhub": {
+    "version": "3.4.1",
+    "commit": "aaea519c3c330da9a3bfbf11a884175c227ed1d3",
+    "release": "https://github.com/leweex95/textgenhub/releases/tag/v3.4.1"
+  },
+  "latest_completed_attempt": {
+    "tested_commit": "2095f2b7e61dddd8f65dbebc8eb946a929c63c06",
+    "clean_checkout": true,
+    "repository": "leweex95/dev-orchestrator-d5-qualification-2026122611",
+    "pull_request": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/pull/1",
+    "remediated_head": "5e377c3f2216b9a1d459696d1852da4e4f1eb7a7",
+    "merge_commit": "8db1615ef0d529810147fd4761f1f40abf2a3cc8",
+    "failed_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50655696773",
+    "successful_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50655884828",
+    "post_merge_ci": "https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50656223652",
+    "criteria": {
+      "existing_conversation_attachment": "passed",
+      "structured_response_validation": "passed",
+      "actual_pr_creation": "passed",
+      "ci_failure_remediation": "passed",
+      "authorized_merge": "passed",
+      "post_merge_validation": "passed",
+      "process_restart": "passed",
+      "temporary_outage_recovery": "passed",
+      "strategic_continuation": "unverified",
+      "conversation_rollover": "unverified",
+      "duplicate_submission_prevention": "passed"
+    },
+    "submissions": 5,
+    "unique_request_ids": 5,
+    "blocker": "A redundant PR reference cited the merge SHA as the head. The engine registered it as a new PR head and paused after bounded retries."
+  },
+  "qualification_requirement": "A clean unattended run must pass all criteria before D5 is complete."
+}

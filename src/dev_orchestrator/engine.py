@@ -1112,6 +1112,24 @@ class Engine:
                 for r in state.results
                 if r.observation.pull_request
             )
+            # A post-merge response may cite the verified merge commit alongside
+            # its PR. The merge commit is never a PR head or a new CI selector.
+            # Reuse only independently verified evidence for this exact PR.
+            if not known and state.next_event == EventKind.POST_MERGE_SUCCEEDED.value:
+                known = any(
+                    isinstance(r.dependency, PostMergeValidation)
+                    and r.dependency.target == target
+                    and r.verification.outcome == CheckStatus.SUCCESS
+                    and r.observation.pull_request
+                    and r.observation.pull_request.state == PullRequestState.MERGED
+                    and pr.head_sha
+                    in (
+                        None,
+                        r.observation.pull_request.head_sha,
+                        r.observation.pull_request.merge_commit,
+                    )
+                    for r in state.results
+                )
             if not known and not any(
                 isinstance(d, (PullRequestChecks, PostMergeValidation)) and d.target == target
                 for d in deps

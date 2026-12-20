@@ -219,3 +219,12 @@ It paused before merge on invalid GitHub evidence during head refresh.
 A later read-only inspection verified the current head successfully.
 Incomplete GitHub responses now permit bounded read-only retries. Invalid
 evidence never produces a successful verification.
+
+The clean run at 2095f2b7e61dddd8f65dbebc8eb946a929c63c06
+merged [PR 1](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/pull/1)
+and verified its [post-merge workflow](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122611/actions/runs/50656223652).
+The agent also cited the merge SHA in a PR reference. The engine incorrectly
+registered that SHA as a new PR head. It now recognizes the redundant reference
+only when it matches the independently verified merged PR or merge commit.
+Unrelated SHAs remain unverified. The qualification prompt also distinguishes
+the evidence SHA from a PR head. Full qualification remains pending.

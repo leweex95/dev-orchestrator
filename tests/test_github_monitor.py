@@ -625,7 +625,8 @@ def test_url_workflows_progress_through_engine(tmp_path, github, monitor, suffix
     run(scenario())
 
 
-def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monitor):
+@pytest.mark.parametrize("post_merge_sha", [None, OTHER, MERGE])
+def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monitor, post_merge_sha):
     from test_engine import ScriptConversation, planning, report, until
 
     from dev_orchestrator.agent import AgentServices
@@ -667,6 +668,18 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
         result=EvidenceResult.PASSED,
         observed_at=run(monitor.observe(PR)).observed_at,
     )
+    post_merge_refs = (
+        (
+            ReferencedPullRequest(
+                repository="owner/repo",
+                number=7,
+                url="https://github.com/owner/repo/pull/7",
+                head_sha=post_merge_sha,
+            ),
+        )
+        if post_merge_sha
+        else ()
+    )
     conversation = ScriptConversation(
         [
             lambda p: pr_reply(p, SHA),
@@ -674,7 +687,11 @@ def test_real_monitor_engine_remediation_merge_lifecycle(tmp_path, github, monit
             lambda p: ScriptedReply(report=report(p, next_tasks=planning().tasks)),
             lambda p: ScriptedReply(
                 report=report(
-                    p, AgentState.COMPLETE, milestone_completion_claim=True, evidence=(evidence,)
+                    p,
+                    AgentState.COMPLETE,
+                    milestone_completion_claim=True,
+                    evidence=(evidence,),
+                    pull_requests=post_merge_refs,
                 )
             ),
         ]

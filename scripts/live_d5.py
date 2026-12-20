@@ -153,7 +153,8 @@ class AcceptanceTransport(TextGenHubProvider):
                 f"Record passed evidence for {criterion} from "
                 f"https://github.com/{REPO}/pull/{dep.target.pull_request}, "
                 f"head_sha {dep.merge_commit}, observed_at {utc_now().isoformat()}, "
-                f"evidence_id evidence-{criterion}. "
+                f"evidence_id evidence-{criterion}. Put the merge SHA only in evidence. "
+                "Do not include pull_requests or github_dependencies. "
                 + (
                     "Request rollover using next_action rollover and state ready_for_next_task."
                     if criterion == "C1"
