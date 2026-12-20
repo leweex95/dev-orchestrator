@@ -20,6 +20,11 @@ from .storage import OwnershipError, SQLiteStore
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = argv if argv is not None else sys.argv[1:]
+    if arguments[:1] == ["projects"]:
+        from .project_cli import main as projects_main
+
+        return projects_main(arguments[1:])
     parser = argparse.ArgumentParser(prog="dev-orchestrator")
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate", help="Validate a TOML project configuration")
