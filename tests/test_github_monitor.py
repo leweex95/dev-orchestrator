@@ -196,6 +196,17 @@ def test_pending_success_failure_and_optional(github, monitor):
     assert outcome(monitor) == S.FAILURE
 
 
+def test_remediation_discovers_new_head_without_accepting_stale_pin(github, monitor):
+    old = PullRequestChecks(target=TARGET, head_sha=SHA)
+    github.pr["head"]["sha"] = OTHER
+    github.checks = [github.check(sha=OTHER)]
+    with pytest.raises(ProviderError):
+        run(monitor.observe(old))
+    current = run(monitor.observe(PR))
+    assert current.pull_request.head_sha == OTHER
+    assert current.outcome == S.SUCCESS
+
+
 def test_multiple_required_mixed_and_missing(github, monitor):
     github.required = ["test", "lint", "build"]
     github.checks = [github.check(), github.check("lint", conclusion="failure")]

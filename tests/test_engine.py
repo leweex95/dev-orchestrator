@@ -951,8 +951,10 @@ def test_failure_routes_immediately_then_rechecks_pending(tmp_path):
 
 
 @pytest.mark.parametrize("changed", [False, True])
-def test_remediation_rechecks_and_pins_new_pr_head(tmp_path, changed):
-    dep = PullRequestChecks(target=TARGET)
+@pytest.mark.parametrize("originally_pinned", [False, True])
+def test_remediation_rechecks_and_pins_new_pr_head(tmp_path, changed, originally_pinned):
+    dep = PullRequestChecks(target=TARGET, head_sha=A if originally_pinned else None)
+    discovery = PullRequestChecks(target=TARGET)
     pinned = PullRequestChecks(target=TARGET, head_sha=B)
 
     def observation(selector, sha, outcome):
@@ -964,7 +966,7 @@ def test_remediation_rechecks_and_pins_new_pr_head(tmp_path, changed):
         [waiting(dep), waiting(dep)],
         (
             observation(dep, A, CheckStatus.FAILURE),
-            observation(dep, B if changed else A, CheckStatus.SUCCESS),
+            observation(discovery, B if changed else A, CheckStatus.SUCCESS),
             observation(pinned, B, CheckStatus.SUCCESS),
         ),
     )

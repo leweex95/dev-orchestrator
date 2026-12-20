@@ -1191,9 +1191,12 @@ class Engine:
                         return self._pause(
                             state, owner, "Repeated dependency requires a new execution identity"
                         )
-                    observation = await self._io(self.github.observe(dep), state)
+                    # Discover the current head without asserting the old pin.
+                    # Verify the selector and then pin the independently observed SHA.
+                    discovery = dep.model_copy(update={"head_sha": None})
+                    observation = await self._io(self.github.observe(discovery), state)
                     await self._verified(
-                        dep, observation, state.retries.observation_max_age_seconds
+                        discovery, observation, state.retries.observation_max_age_seconds
                     )
                     pr = observation.pull_request
                     if (

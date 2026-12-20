@@ -189,3 +189,11 @@ that reconstructed DOM text matched the saved prompt digest.
 [TextGenHub v3.4.1](https://github.com/leweex95/textgenhub/releases/tag/v3.4.1)
 on the upstream 3.4 release line. The adapter still verifies the exact digest
 before journaling uncertainty and clicking Send.
+
+The clean run at b75c3099703a032e5b469af4d04726bb21298901
+completed the controlled outage, restart and CI remediation on the
+[fixture PR](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122607/pull/1).
+The engine then attempted to discover a new PR head using the old pinned
+head. The GitHub monitor correctly rejected the stale pin. Remediation now
+discovers the current head through the unpinned PR selector, verifies its
+identity and requires a different SHA before pinning the next dependency.
