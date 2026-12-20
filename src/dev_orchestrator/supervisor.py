@@ -4,7 +4,7 @@ import asyncio
 import json
 import sqlite3
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -42,6 +42,7 @@ class Project(Contract):
     execution_id: Identifier
     repositories: tuple[Repository, ...]
     factory: str
+    account: Identifier = "default"
     window: Window = Field(default_factory=Window)
 
     @model_validator(mode="after")
@@ -49,6 +50,13 @@ class Project(Contract):
         if not self.repositories or ":" not in self.factory:
             raise ValueError("Repositories and module:factory are required")
         return self
+
+
+class AccountLimits(Contract):
+    max_active_generations: Annotated[int, Field(ge=1, le=100)] = 2
+    max_concurrent_calls: Annotated[int, Field(ge=1, le=100)] = 2
+    max_submission_attempts: Annotated[int, Field(ge=1, le=20)] = 3
+    retry_budget: Annotated[int, Field(ge=0, le=10000)] = 100
 
 
 class Supervisor:
@@ -66,6 +74,11 @@ class Supervisor:
                 CREATE TABLE IF NOT EXISTS rounds(id INTEGER PRIMARY KEY, project TEXT,
                     timestamp TEXT, outcome TEXT);
                 CREATE TABLE IF NOT EXISTS restrictions(account TEXT PRIMARY KEY, until TEXT);
+                CREATE TABLE IF NOT EXISTS account_limits(account TEXT PRIMARY KEY, config TEXT);
+                CREATE TABLE IF NOT EXISTS generation_slots(project TEXT PRIMARY KEY, account TEXT);
+                CREATE TABLE IF NOT EXISTS attempts(account TEXT, project TEXT, request TEXT,
+                    count INTEGER, PRIMARY KEY(account, project, request));
+                CREATE TABLE IF NOT EXISTS service_order(project TEXT PRIMARY KEY, turn INTEGER);
             """)
 
     @contextmanager
@@ -82,7 +95,13 @@ class Supervisor:
             db.close()
 
     def register(self, project: Project):
-        self.store.load(project.execution_id)
+        state = self.store.load(project.execution_id)
+        scope = {r.casefold() for r in project.repositories}
+        permitted = set(state.policy.rollover_repositories)
+        for rule in state.policy.evidence_rules.values():
+            permitted.update(rule.repositories)
+        if not {r.casefold() for r in permitted} <= scope:
+            raise ValueError("Authorization policy includes an unassigned repository")
         with self.transaction() as db:
             if db.execute("SELECT 1 FROM projects WHERE id=?", (project.execution_id,)).fetchone():
                 raise ValueError("Project already registered")
@@ -129,6 +148,28 @@ class Supervisor:
     def status(self):
         return {p.execution_id: self.store.report(p.execution_id) for p in self.projects()}
 
+    def diagnostics(self):
+        with self.transaction() as db:
+            slots = dict(db.execute("SELECT project,account FROM generation_slots"))
+            retries = dict(
+                db.execute("SELECT account,coalesce(sum(count-1),0) FROM attempts GROUP BY account")
+            )
+        accounts = {p.account for p in self.projects()}
+        return {
+            "generation_slots": slots,
+            "accounts": {
+                a: {
+                    "limits": self.limits(a).model_dump(mode="json"),
+                    "cooldown_until": self.cooldown(a),
+                    "retries_used": retries.get(a, 0),
+                }
+                for a in sorted(accounts)
+            },
+            "projects": {
+                p.execution_id: self.store.load(p.execution_id).diagnostic for p in self.projects()
+            },
+        }
+
     def cooldown(self, account):
         with self.transaction() as db:
             row = db.execute(
@@ -145,22 +186,102 @@ class Supervisor:
                 (account, until.isoformat()),
             )
 
-    async def run(self, factory_loader, *, rounds=None, interval=5, now=utc_now):
+    def configure_account(self, account, limits):
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO account_limits VALUES (?,?) ON CONFLICT(account) "
+                "DO UPDATE SET config=excluded.config",
+                (account, limits.model_dump_json()),
+            )
+
+    def limits(self, account):
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT config FROM account_limits WHERE account=?", (account,)
+            ).fetchone()
+        return AccountLimits.model_validate_json(row[0]) if row else AccountLimits()
+
+    def reserve_generation(self, account, project):
+        with self.transaction() as db:
+            if db.execute("SELECT 1 FROM generation_slots WHERE project=?", (project,)).fetchone():
+                return True
+            row = db.execute(
+                "SELECT config FROM account_limits WHERE account=?", (account,)
+            ).fetchone()
+            limit = AccountLimits.model_validate_json(row[0]) if row else AccountLimits()
+            count = db.execute(
+                "SELECT count(*) FROM generation_slots WHERE account=?", (account,)
+            ).fetchone()[0]
+            if count >= limit.max_active_generations:
+                return False
+            db.execute("INSERT INTO generation_slots VALUES (?,?)", (project, account))
+            return True
+
+    def release_generation(self, project):
+        with self.transaction() as db:
+            db.execute("DELETE FROM generation_slots WHERE project=?", (project,))
+
+    def scheduling_order(self, projects):
+        with self.transaction() as db:
+            turns = dict(db.execute("SELECT project,turn FROM service_order"))
+        return sorted(projects, key=lambda p: (turns.get(p.execution_id, 0), p.execution_id))
+
+    def served(self, project):
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO service_order VALUES (?,(SELECT coalesce(max(turn),0)+1 "
+                "FROM service_order)) ON CONFLICT(project) DO UPDATE SET turn=excluded.turn",
+                (project,),
+            )
+
+    def charge_submission(self, account, project, request):
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT config FROM account_limits WHERE account=?", (account,)
+            ).fetchone()
+            limits = AccountLimits.model_validate_json(row[0]) if row else AccountLimits()
+            row = db.execute(
+                "SELECT count FROM attempts WHERE account=? AND project=? AND request=?",
+                (account, project, request),
+            ).fetchone()
+            count = row[0] if row else 0
+            retries = db.execute(
+                "SELECT coalesce(sum(count-1),0) FROM attempts WHERE account=?", (account,)
+            ).fetchone()[0]
+            if count >= limits.max_submission_attempts or (
+                count and retries >= limits.retry_budget
+            ):
+                return False
+            db.execute(
+                "INSERT INTO attempts VALUES (?,?,?,1) ON CONFLICT(account,project,request) "
+                "DO UPDATE SET count=count+1",
+                (account, project, request),
+            )
+            return True
+
+    async def run(
+        self, factory_loader, *, rounds=None, interval=5, now=utc_now, locked=False, on_tick=None
+    ):
         if interval < 0 or (rounds is not None and rounds < 1):
             raise ValueError("Invalid run limits")
-        with self.guard():
+        with nullcontext() if locked else self.guard():
             engines = {}
-            account_lock = asyncio.Lock()
+            account_locks = {}
             supervisor = self
 
             class AccountProvider:
-                def __init__(self, provider, account):
+                def __init__(self, provider, account, project):
                     self.provider = provider
                     self.account = account
+                    self.project = project
 
                 def __getattr__(self, name):
                     async def call(*args, **kwargs):
-                        async with account_lock:
+                        if self.account not in account_locks:
+                            account_locks[self.account] = asyncio.Semaphore(
+                                supervisor.limits(self.account).max_concurrent_calls
+                            )
+                        async with account_locks[self.account]:
                             until = supervisor.cooldown(self.account)
                             if until and (delay := (until - utc_now()).total_seconds()) > 0:
                                 raise ProviderError(
@@ -172,7 +293,23 @@ class Supervisor:
                                     )
                                 )
                             try:
-                                return await getattr(self.provider, name)(*args, **kwargs)
+                                if name == "submit" and not supervisor.charge_submission(
+                                    self.account, self.project, args[1].request_id
+                                ):
+                                    raise ProviderError(
+                                        ProviderFailure(
+                                            code=FailureCode.CONFLICT,
+                                            message="Account retry budget exhausted",
+                                            retryable=False,
+                                        )
+                                    )
+                                result = await getattr(self.provider, name)(*args, **kwargs)
+                                failure = getattr(result, "failure", None)
+                                if failure and failure.code == FailureCode.RATE_LIMITED:
+                                    supervisor.restrict(
+                                        self.account, failure.retry_after_seconds or 60
+                                    )
+                                return result
                             except ProviderError as exc:
                                 if exc.failure.code == FailureCode.RATE_LIMITED:
                                     supervisor.restrict(
@@ -184,48 +321,91 @@ class Supervisor:
 
             count = 0
             while True:
-                projects = self.projects()
+                projects = self.scheduling_order(self.projects())
 
                 async def step(project):
                     key = project.execution_id
                     state = self.store.load(key)
                     if state.control != Control.ACTIVE or state.phase == Phase.COMPLETE:
                         return
+                    scope = {r.casefold() for r in project.repositories}
+                    for dep in state.dependencies:
+                        repo = dep.target.repository if hasattr(dep, "target") else dep.repository
+                        if repo.casefold() not in scope:
+                            raise ValueError("Dependency outside assigned repositories")
                     if not project.window.contains(now()):
                         return
-                    until = self.cooldown("default")
+                    until = self.cooldown(project.account)
                     if until and utc_now() < until and state.phase != Phase.MONITORING:
                         return
+                    if state.phase in (Phase.SUBMITTING, Phase.GENERATING):
+                        if not self.reserve_generation(project.account, key):
+                            return
                     try:
+                        self.served(key)
                         if key not in engines:
                             engines[key] = factory_loader(project.factory)(self.store)
+                            if (
+                                getattr(engines[key], "provider_account", project.account)
+                                != project.account
+                            ):
+                                del engines[key]
+                                raise ValueError("Project account does not match provider account")
                             engines[key].conversation = AccountProvider(
-                                engines[key].conversation, "default"
+                                engines[key].conversation, project.account, key
                             )
                         before = state.revision
                         state = await engines[key].tick(key)
+                        if state.phase not in (Phase.SUBMITTING, Phase.GENERATING):
+                            self.release_generation(key)
                         if state.control == Control.PAUSED:
                             self.record(key, "blocker: " + state.diagnostic)
                         elif state.revision != before:
                             self.record(key, state.phase.value)
+                        return True
                     except OwnershipError:
                         self.record(key, "ownership busy")
                     except Exception as exc:
                         self.record(key, "error: " + type(exc).__name__)
                         raise
 
+                if rounds is None:
+                    pending = {}
+                    try:
+                        while True:
+                            projects = self.scheduling_order(self.projects())
+                            for project in projects:
+                                key = project.execution_id
+                                if key in pending and pending[key].done():
+                                    task = pending.pop(key)
+                                    try:
+                                        if task.result() and on_tick:
+                                            on_tick(key)
+                                    except Exception:
+                                        self.pause_failed(key)
+                                if key not in pending:
+                                    pending[key] = asyncio.create_task(step(project))
+                            if (
+                                projects
+                                and all(
+                                    (s := self.store.load(p.execution_id)).control != Control.ACTIVE
+                                    or s.phase == Phase.COMPLETE
+                                    for p in projects
+                                )
+                                and all(t.done() for t in pending.values())
+                            ):
+                                return
+                            await asyncio.sleep(interval)
+                    finally:
+                        for task in pending.values():
+                            task.cancel()
+                        await asyncio.gather(*pending.values(), return_exceptions=True)
+
                 results = await asyncio.gather(*(step(p) for p in projects), return_exceptions=True)
                 # Isolate unexpected failures and pause affected projects.
                 for project, result in zip(projects, results, strict=True):
                     if isinstance(result, Exception):
-                        from .engine import Engine
-
-                        try:
-                            Engine(self.store, None, None, None, None, None).pause(
-                                project.execution_id
-                            )
-                        except OwnershipError:
-                            pass
+                        self.pause_failed(project.execution_id)
                 count += 1
                 if rounds is not None and count >= rounds:
                     return
@@ -236,6 +416,14 @@ class Supervisor:
                 ):
                     return
                 await asyncio.sleep(interval)
+
+    def pause_failed(self, key):
+        from .engine import Engine
+
+        try:
+            Engine(self.store, None, None, None, None, None).pause(key)
+        except OwnershipError:
+            pass
 
     def report(self):
         output = {}
