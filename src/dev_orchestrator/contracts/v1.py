@@ -183,6 +183,8 @@ class Prompt(Versioned):
     task_id: Identifier | None = None
     context_package_id: Identifier | None = None
     outstanding_criterion_ids: tuple[Identifier, ...] = ()
+    execution_id: Identifier | None = None
+    development_event: bool = False
 
 
 class SubmissionReceipt(Versioned):

@@ -15,6 +15,25 @@
       "default": null,
       "title": "Context Package Id"
     },
+    "development_event": {
+      "default": false,
+      "title": "Development Event",
+      "type": "boolean"
+    },
+    "execution_id": {
+      "anyOf": [
+        {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Execution Id"
+    },
     "milestone_id": {
       "maxLength": 256,
       "minLength": 1,

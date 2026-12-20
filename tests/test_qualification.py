@@ -12,6 +12,7 @@ from dev_orchestrator.qualification import (
     assess,
     audit_live,
     baseline,
+    ci_identity,
 )
 
 
@@ -25,6 +26,17 @@ def heartbeat(seconds, count, session="one", kind="sample"):
         "monotonic": seconds,
         "ticks": {"alpha": count, "beta": count},
     }
+
+
+def test_ci_identity_tracks_remediation_without_crossing_prs():
+    target = {"repository": "owner/repo", "pull_request": 12}
+    old = {"kind": "pr_checks", "target": target, "head_sha": "a" * 40}
+    fixed = {**old, "head_sha": "b" * 40}
+    other = {**fixed, "target": {**target, "pull_request": 13}}
+    assert ci_identity(old) == ci_identity(fixed)
+    assert ci_identity(old) != ci_identity(other)
+    run = {"kind": "workflow_run", "repository": "owner/repo", "run_id": 1}
+    assert ci_identity(run) != ci_identity({**run, "run_id": 2})
 
 
 @pytest.mark.parametrize(

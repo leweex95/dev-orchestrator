@@ -167,6 +167,18 @@ def baseline(supervisor):
     return result
 
 
+def ci_identity(dep):
+    """Correlate PR checks across remediation heads; other runs stay pinned."""
+    if dep.get("kind") not in {"pr_checks", "workflow_run", "workflow_job", "post_merge"}:
+        return None
+    if dep["kind"] == "pr_checks":
+        return json.dumps({"kind": "pr_checks", "target": dep.get("target")}, sort_keys=True)
+    return json.dumps(
+        {k: dep.get(k) for k in ("kind", "repository", "target", "run_id", "job_id", "head_sha")},
+        sort_keys=True,
+    )
+
+
 async def audit_live(supervisor, initial, policy):
     """Recheck recorded GitHub identities and evidence through authenticated GETs."""
     import os
@@ -201,17 +213,6 @@ async def audit_live(supervisor, initial, policy):
     missing, failed = [], []
     accepted_ids = set()
 
-    def ci_key(dep):
-        if dep.get("kind") not in {"pr_checks", "workflow_run", "workflow_job", "post_merge"}:
-            return None
-        return json.dumps(
-            {
-                k: dep.get(k)
-                for k in ("kind", "repository", "target", "run_id", "job_id", "head_sha")
-            },
-            sort_keys=True,
-        )
-
     for project in supervisor.projects():
         key = project.execution_id
         if key not in initial:
@@ -244,7 +245,7 @@ async def audit_live(supervisor, initial, policy):
             if kind != "github.verified":
                 continue
             for result in data.get("results", []):
-                identity_key = ci_key(result["dependency"])
+                identity_key = ci_identity(result["dependency"])
                 outcome = result["verification"]["outcome"]
                 if outcome in {"failure", "cancelled", "timed_out"} and identity_key:
                     failed_ci.add(identity_key)

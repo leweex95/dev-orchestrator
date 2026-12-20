@@ -12,7 +12,9 @@ from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
 
+from .contracts.agent_services import EventKind
 from .contracts.base_v1 import Contract, Identifier, Repository, utc_now
+from .contracts.github_v1 import CheckStatus, PullRequestChecks
 from .contracts.v1 import FailureCode, ProviderError, ProviderFailure
 from .engine_models import Control, Phase
 from .storage import OwnershipError, SQLiteStore
@@ -266,6 +268,7 @@ class Supervisor:
             raise ValueError("Invalid run limits")
         with nullcontext() if locked else self.guard():
             engines = {}
+            development_providers = {}
             account_locks = {}
             supervisor = self
 
@@ -351,8 +354,28 @@ class Supervisor:
                             ):
                                 del engines[key]
                                 raise ValueError("Project account does not match provider account")
+                            from .providers.development import DevelopmentProvider
+
+                            provider = engines[key].conversation
+                            if isinstance(provider, DevelopmentProvider):
+                                provider.bind_project(project)
+                                development_providers[key] = provider
                             engines[key].conversation = AccountProvider(
                                 engines[key].conversation, project.account, key
+                            )
+                        verification = state.event_verification
+                        if (
+                            key in development_providers
+                            and state.policy.merge
+                            and state.next_event == EventKind.CI_SUCCEEDED.value
+                            and verification
+                            and verification.outcome == CheckStatus.SUCCESS
+                            and isinstance(verification.dependency, PullRequestChecks)
+                            and verification.dependency.head_sha
+                        ):
+                            dep = verification.dependency
+                            await development_providers[key].merge_verified(
+                                dep.target, dep.head_sha
                             )
                         before = state.revision
                         state = await engines[key].tick(key)
@@ -362,7 +385,8 @@ class Supervisor:
                             self.record(key, "blocker: " + state.diagnostic)
                         elif state.revision != before:
                             self.record(key, state.phase.value)
-                        return True
+                        # Polling an unchanged state is not development progress.
+                        return state.revision != before
                     except OwnershipError:
                         self.record(key, "ownership busy")
                     except Exception as exc:

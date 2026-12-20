@@ -381,6 +381,9 @@ class AgentServices:
             objective_id=objective.objective_id,
             milestone_id=milestone.milestone_id,
             task_id=task_id,
+            execution_id=context.execution_id,
+            development_event=event.kind
+            in (EventKind.INITIAL, EventKind.CI_FAILED, EventKind.POST_MERGE_FAILED),
             context_package_id=context.package_id,
             outstanding_criterion_ids=criteria,
             text="\n\n".join(filter(None, content)),
