@@ -67,6 +67,10 @@ def main():
     parser.add_argument("--repository", required=True)
     parser.add_argument("--workflow-id", required=True, type=int)
     parser.add_argument("--session", default=4, type=int)
+    parser.add_argument(
+        "--conversation-url-file", type=Path,
+        help="Private file containing an existing dedicated conversation with no outstanding requests",
+    )
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Qualification requires Windows")
@@ -84,7 +88,11 @@ def main():
         parser.error("Use a fresh private qualification directory")
     if not os.environ.get("TEXTGENHUB_CONVERSATIONS"):
         parser.error("Set TEXTGENHUB_CONVERSATIONS to a private absolute registry path")
-    url = asyncio.run(provision(directory, args.session))
+    url = (
+        args.conversation_url_file.read_text(encoding="utf-8").strip()
+        if args.conversation_url_file
+        else asyncio.run(provision(directory, args.session))
+    )
     command = [
         sys.executable,
         str(Path(__file__).with_name("live_d5.py")),

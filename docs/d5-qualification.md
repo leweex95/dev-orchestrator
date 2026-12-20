@@ -29,6 +29,10 @@ restarts the process after three engine steps and injects one temporary
 provider outage. The outage is simulated at the provider boundary. The
 development conversation and GitHub runs are live.
 
+To attach to an already verified dedicated conversation, pass
+`--conversation-url-file PRIVATE_URL_FILE`. Confirm that all prior requests
+in that conversation are resolved before starting. The file stays private.
+
 The runner records `qualification.log`, `qualification.json` and SQLite
 state in the private directory. It rejects dirty checkouts and manual
 recovery flags. A failed or uncertain run must be retained for investigation.
@@ -43,7 +47,7 @@ It is restricted to this acceptance fixture.
 `21e74f6c0e18f845fcc7ebc45544849b7723a432` stopped before PR creation.
 The released v3.3.1 observed a trailing Show more control in the user bubble.
 The request was preserved and reconciled read-only. The upstream fix shipped
-in v3.3.4 through [TextGenHub PR #122](https://github.com/leweex95/textgenhub/pull/122).
+in v3.3.2 through [TextGenHub PR #122](https://github.com/leweex95/textgenhub/pull/122).
 The failed attempt's [fixture baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261220/actions/runs/50621566609)
 passed. Private logs and state remain in the host qualification directory.
 
@@ -51,7 +55,7 @@ The second clean run at `974f80ad33ad2da3b40e7d6dd0c0cae167a5acaf`
 recovered from the injected outage and process restart, then paused before
 PR creation. The rendered response contained a valid JSON footer with its
 Markdown fences removed. The adapter now restores a single complete
-rendered protocol block before D1 validation. TextGenHub v3.3.4 also handles
+rendered protocol block before D1 validation. TextGenHub v3.3.3 also handles
 the plain Show more suffix observed during correction. The second fixture's
 [baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261221/actions/runs/50622917379)
 passed. Both failed requests remain preserved without replay.
@@ -62,3 +66,9 @@ prompt still in the composer and an enabled Send control. TextGenHub v3.3.4
 verifies the composer and clicks Send once, with no automatic resubmission.
 The [third fixture baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261222/actions/runs/50624221063)
 passed. The unresolved request remains preserved.
+
+The fourth attempt stopped during fresh-conversation provisioning with an
+unresolved bootstrap submission. No development PR was created. Its
+private registry and journal remain available for investigation. The runner
+also supports attaching an existing dedicated conversation after verifying
+that its prior requests are resolved.
