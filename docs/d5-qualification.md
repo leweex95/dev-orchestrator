@@ -72,3 +72,12 @@ unresolved bootstrap submission. No development PR was created. Its
 private registry and journal remain available for investigation. The runner
 also supports attaching an existing dedicated conversation after verifying
 that its prior requests are resolved.
+
+The fifth clean attempt at `d559a6a452f16125eb050d595bc417f8b54e4832`
+attached to a previously completed dedicated conversation. TextGenHub returned
+a service error before recording the new request. Read-only reconciliation
+reported Request ID not found. The adapter now permits a bounded retry only
+when the synchronous submission returned and the addressed TextGenHub journal
+confirms the request is absent. A crash without the return marker remains
+uncertain. The [fifth baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261224/actions/runs/50627848245)
+passed. The failed run created no PRs and was not replayed.

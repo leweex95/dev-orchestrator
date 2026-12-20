@@ -113,6 +113,10 @@ class TextGenHubProvider:
                 CREATE TABLE IF NOT EXISTS aliases (
                     identity TEXT PRIMARY KEY, handle TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS submission_outcomes (
+                    handle TEXT NOT NULL, request_id TEXT NOT NULL, outcome TEXT NOT NULL,
+                    PRIMARY KEY (handle, request_id)
+                );
                 """
             )
 
@@ -244,9 +248,31 @@ class TextGenHubProvider:
                 ).fetchone()[0]
                 if existing != digest:
                     raise ValueError("Request ID reused with a different prompt")
-            if not inserted:
+                retry = False
+                if not inserted:
+                    retry = bool(
+                        db.execute(
+                            "DELETE FROM submission_outcomes WHERE handle=? "
+                            "AND request_id=? AND outcome='absent'",
+                            (conversation_id, prompt.request_id),
+                        ).rowcount
+                    )
+                if inserted or retry:
+                    db.execute(
+                        "DELETE FROM submission_outcomes WHERE handle=? AND request_id=?",
+                        (conversation_id, prompt.request_id),
+                    )
+            if not inserted and not retry:
                 return None  # Reconcile the original attempt without submitting again.
-            return client.submit(prompt.text, prompt.request_id)
+            try:
+                return client.submit(prompt.text, prompt.request_id)
+            finally:
+                # A crash leaves no completion marker, so absence cannot authorize replay.
+                with closing(self._connect()) as db, db:
+                    db.execute(
+                        "INSERT OR REPLACE INTO submission_outcomes VALUES (?, ?, 'returned')",
+                        (conversation_id, prompt.request_id),
+                    )
 
         try:
             result = await asyncio.to_thread(operation)
@@ -267,7 +293,25 @@ class TextGenHubProvider:
         def operation():
             if not self._has_submission(conversation_id, request_id):
                 return SubmissionCertainty.NOT_SUBMITTED
-            status = self._client(conversation_id).reconcile(request_id)
+            try:
+                status = self._client(conversation_id).reconcile(request_id)
+            except self.transport_error as exc:
+                if exc.state == "failed" and str(exc) == "Request ID not found":
+                    with closing(self._connect()) as db, db:
+                        returned = db.execute(
+                            "SELECT 1 FROM submission_outcomes WHERE handle=? AND request_id=? "
+                            "AND outcome IN ('returned', 'absent')",
+                            (conversation_id, request_id),
+                        ).fetchone()
+                        if returned:
+                            db.execute(
+                                "UPDATE submission_outcomes SET outcome='absent' "
+                                "WHERE handle=? AND request_id=?",
+                                (conversation_id, request_id),
+                            )
+                            return SubmissionCertainty.NOT_SUBMITTED
+                    return SubmissionCertainty.UNCERTAIN
+                raise
             return (
                 SubmissionCertainty.ACCEPTED
                 if status.get("state") in ("submitted", "generating", "completed")

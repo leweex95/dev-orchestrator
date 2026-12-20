@@ -64,6 +64,33 @@ class TransportError(RuntimeError):
         self.state = state
 
 
+def test_missing_transport_request_allows_retry_only_after_return(provider, monkeypatch):
+    async def scenario():
+        conversation = await provider.open(session_key="retry")
+        prompt = Prompt(request_id="r-retry", objective_id="O1", milestone_id="M1", text="Work")
+        with pytest.raises(ProviderError):
+            await provider.submit(conversation.conversation_id, prompt)
+
+        def missing(self, request_id):
+            raise TransportError("failed", "Request ID not found")
+
+        monkeypatch.setattr(Transport, "reconcile", missing)
+        receipt = await provider.reconcile(conversation.conversation_id, prompt.request_id)
+        assert receipt.certainty == SubmissionCertainty.NOT_SUBMITTED
+        with pytest.raises(ProviderError):
+            await provider.submit(conversation.conversation_id, prompt)
+        assert Transport.calls == 2
+        # A missing return marker models a crash during submission.
+        with provider._connect() as db:
+            db.execute("DELETE FROM submission_outcomes")
+        receipt = await provider.reconcile(conversation.conversation_id, prompt.request_id)
+        assert receipt.certainty == SubmissionCertainty.UNCERTAIN
+        await provider.submit(conversation.conversation_id, prompt)
+        assert Transport.calls == 2
+
+    asyncio.run(scenario())
+
+
 class Transport:
     calls = 0
     states = {}
