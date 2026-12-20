@@ -362,7 +362,8 @@ class Supervisor:
                             self.record(key, "blocker: " + state.diagnostic)
                         elif state.revision != before:
                             self.record(key, state.phase.value)
-                        return True
+                        # Polling an unchanged state is not development progress.
+                        return state.revision != before
                     except OwnershipError:
                         self.record(key, "ownership busy")
                     except Exception as exc:

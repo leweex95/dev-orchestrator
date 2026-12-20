@@ -76,6 +76,32 @@ def test_fair_scheduling_and_failure_isolation(tmp_path):
     assert Supervisor(tmp_path).report()["alpha"]["unresolved_blockers"] == 1
 
 
+def test_idle_polling_does_not_count_as_progress(tmp_path):
+    supervisor = setup_projects(tmp_path)
+    seen = []
+
+    class IdleWorker:
+        conversation = None
+
+        async def tick(self, key):
+            return supervisor.store.load(key)
+
+    async def run():
+        task = asyncio.create_task(
+            supervisor.run(lambda _: lambda store: IdleWorker(), interval=0.01,
+                           on_tick=seen.append)
+        )
+        try:
+            await asyncio.sleep(0.06)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    asyncio.run(run())
+    assert seen == []
+
+
 def test_window_overnight():
     window = Window(start_hour=22, end_hour=6)
     assert window.contains(datetime(2026, 1, 1, 23, tzinfo=UTC))
