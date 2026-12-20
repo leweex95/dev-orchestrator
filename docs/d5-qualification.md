@@ -180,3 +180,12 @@ and completed assistant responses against the journal.
 [TextGenHub v3.3.9](https://github.com/leweex95/textgenhub/releases/tag/v3.3.9).
 Verification anchors the ordered suffix to the unique latest completed
 journal pair. Missing, duplicate or changed anchors fail closed.
+
+The clean run at 8f02876d0640d3d057213dd952d5c70984ff2025 paused
+before the correction was clicked. The browser's rendered innerText inserted
+a visual space in the correction prompt. A content-free diagnostic confirmed
+that reconstructed DOM text matched the saved prompt digest.
+[PR #133](https://github.com/leweex95/textgenhub/pull/133) released
+[TextGenHub v3.4.1](https://github.com/leweex95/textgenhub/releases/tag/v3.4.1)
+on the upstream 3.4 release line. The adapter still verifies the exact digest
+before journaling uncertainty and clicking Send.

@@ -202,7 +202,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<10" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11,<1" },
-    { name = "textgenhub", marker = "python_full_version >= '3.13' and extra == 'textgenhub'", git = "https://github.com/leweex95/textgenhub.git?rev=edff4e74c0fa6a7cd85416f6706d41ea0ab05304" },
+    { name = "textgenhub", marker = "python_full_version >= '3.13' and extra == 'textgenhub'", git = "https://github.com/leweex95/textgenhub.git?rev=aaea519c3c330da9a3bfbf11a884175c227ed1d3" },
 ]
 provides-extras = ["dev", "textgenhub"]
 
@@ -460,8 +460,8 @@ wheels = [
 
 [[package]]
 name = "textgenhub"
-version = "3.3.9"
-source = { git = "https://github.com/leweex95/textgenhub.git?rev=edff4e74c0fa6a7cd85416f6706d41ea0ab05304#edff4e74c0fa6a7cd85416f6706d41ea0ab05304" }
+version = "3.4.1"
+source = { git = "https://github.com/leweex95/textgenhub.git?rev=aaea519c3c330da9a3bfbf11a884175c227ed1d3#aaea519c3c330da9a3bfbf11a884175c227ed1d3" }
 dependencies = [
     { name = "requests" },
 ]
