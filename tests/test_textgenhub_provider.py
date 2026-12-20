@@ -34,9 +34,9 @@ def test_restores_only_complete_rendered_protocol_payload():
 def test_compatibility_rejects_wrong_release_and_node(monkeypatch, tmp_path):
     monkeypatch.setattr(adapter, "sys", SimpleNamespace(version_info=(3, 13)))
     monkeypatch.setattr(adapter, "version", lambda _: "3.3.0")
-    with pytest.raises(RuntimeError, match="3.3.5 required"):
+    with pytest.raises(RuntimeError, match="3.3.6 required"):
         adapter.check_textgenhub_compatibility()
-    monkeypatch.setattr(adapter, "version", lambda _: "3.3.5")
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.6")
     monkeypatch.setattr(
         adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v20.0.0")
     )

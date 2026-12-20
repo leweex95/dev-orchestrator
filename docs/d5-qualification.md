@@ -130,3 +130,17 @@ A previously interrupted request remained unresolved. Its dead lock was
 archived using its registered owner, with replay prohibited. Its journal
 remains on the Windows host. A separate fresh diagnostic conversation
 submitted and completed successfully. Full qualification remains pending.
+
+### Transcript hydration and v3.3.6
+
+The clean qualification at ceac3bd1076b7f2699ab6562eba08a9c8729cfca
+paused before submission. A content-free authenticated diagnostic found two
+transcript turns both before and after composer preparation, with the assistant
+turn initially empty and subsequently hydrated. The prompt matched the composer.
+The pre-submit baseline check correctly refused the changed transcript.
+
+[TextGenHub PR #126](https://github.com/leweex95/textgenhub/pull/126) and
+[v3.3.6](https://github.com/leweex95/textgenhub/releases/tag/v3.3.6) add a
+bounded wait for a complete, stable transcript before recording the baseline.
+The immediate pre-submit check and durable uncertainty journal remain in force.
+The interrupted journal is retained for audit and is not replayed.

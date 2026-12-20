@@ -29,7 +29,7 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
-TEXTGENHUB_VERSION = "3.3.5"
+TEXTGENHUB_VERSION = "3.3.6"
 BROWSER_OPERATIONS = frozenset(
     {
         "browser_lock",
