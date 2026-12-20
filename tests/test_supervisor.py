@@ -88,8 +88,7 @@ def test_idle_polling_does_not_count_as_progress(tmp_path):
 
     async def run():
         task = asyncio.create_task(
-            supervisor.run(lambda _: lambda store: IdleWorker(), interval=0.01,
-                           on_tick=seen.append)
+            supervisor.run(lambda _: lambda store: IdleWorker(), interval=0.01, on_tick=seen.append)
         )
         try:
             await asyncio.sleep(0.06)

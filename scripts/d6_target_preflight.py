@@ -33,18 +33,29 @@ def inventory(fetch=github_json):
         while True:
             batch = fetch(f"repos/{repo}/pulls?state=open&per_page=100&page={page}")
             pulls.extend(
-                {"number": p["number"], "head_sha": p["head"]["sha"],
-                 "base": p["base"]["ref"], "url": p["html_url"], "draft": p["draft"]}
+                {
+                    "number": p["number"],
+                    "head_sha": p["head"]["sha"],
+                    "base": p["base"]["ref"],
+                    "url": p["html_url"],
+                    "draft": p["draft"],
+                }
                 for p in batch
             )
             if len(batch) < 100:
                 break
             page += 1
-        targets[repo] = {"default_branch": expected_branch, "head_sha": commit,
-                         "open_pull_requests": pulls}
-    return {"observed_at": datetime.now(UTC).isoformat(), "targets": targets,
-            "qualification_verdict": "INCOMPLETE",
-            "scope": "Read-only inventory; no development or qualification credit."}
+        targets[repo] = {
+            "default_branch": expected_branch,
+            "head_sha": commit,
+            "open_pull_requests": pulls,
+        }
+    return {
+        "observed_at": datetime.now(UTC).isoformat(),
+        "targets": targets,
+        "qualification_verdict": "INCOMPLETE",
+        "scope": "Read-only inventory; no development or qualification credit.",
+    }
 
 
 if __name__ == "__main__":
