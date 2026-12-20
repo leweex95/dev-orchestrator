@@ -29,7 +29,7 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
-TEXTGENHUB_VERSION = "3.3.3"
+TEXTGENHUB_VERSION = "3.3.4"
 
 
 def restore_rendered_response(text: str) -> str:
