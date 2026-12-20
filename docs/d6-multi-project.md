@@ -114,10 +114,13 @@ cannot constrain an external agent's filesystem or credentials.
 
 ## Eight-hour qualification
 
-**Pending. D5 must pass live acceptance and PR #6 must be merged first.**
-Rebase D6 onto master after that merge and retarget PR #7 to master. Run
-qualification from the resulting clean committed checkout. Keep the accepted
-D5 report and its review record in the private evidence directory.
+**Live D6 qualification remains pending.** D5 passed Windows live acceptance
+and [PR #6](https://github.com/leweex95/dev-orchestrator/pull/6) merged at
+`4a47cf3cff77e0c78eea4b7f985ccfc8219ba6fc`. D6 retains the accepted
+TextGenHub 3.4.1 release, adapter and lockfile. Run qualification from the
+clean integrated committed checkout. Keep the accepted D5 report and its
+review record in the private evidence directory. See the
+[D6 acceptance report](d6-acceptance.md) for implementation checks.
 
 Use at least two fresh disposable repositories, independently verifiable
 criteria and enough authorized work to sustain the window. Configure windows
