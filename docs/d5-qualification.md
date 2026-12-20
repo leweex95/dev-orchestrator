@@ -197,3 +197,16 @@ The engine then attempted to discover a new PR head using the old pinned
 head. The GitHub monitor correctly rejected the stale pin. Remediation now
 discovers the current head through the unpinned PR selector, verifies its
 identity and requires a different SHA before pinning the next dependency.
+
+The clean Windows run at 77bd96822919d168d3c3c821b7149f85c6f42aad
+used the released TextGenHub v3.4.1. It recovered from the injected outage
+and process restart, remediated a failing
+[CI run](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122609/actions/runs/50651701709),
+verified the [successful CI run](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122609/actions/runs/50652103936),
+and merged [PR 1](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122609/pull/1).
+The [post-merge workflow](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122609/actions/runs/50652649495)
+succeeded. A temporary browser interruption exhausted the qualification's
+short retry budget while retrieving the post-merge response. Read-only
+reconciliation later observed generation in progress. No request was replayed.
+The qualification now allows a longer bounded outage recovery window and
+preserves content-free diagnostic labels. A clean unattended run remains required.

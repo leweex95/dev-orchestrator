@@ -389,7 +389,13 @@ def main():
             "d5-live",
             roadmap,
             policy=policy,
-            retries=RetryPolicy(transport_timeout_seconds=360, generation_timeout_seconds=7200),
+            retries=RetryPolicy(
+                transport_timeout_seconds=360,
+                generation_timeout_seconds=7200,
+                failures=12,
+                retry_initial_seconds=5,
+                retry_max_seconds=60,
+            ),
             attachment=ConversationReference(url=args.conversation_url),
         )
     if args.resume_remediation:

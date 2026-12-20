@@ -41,6 +41,27 @@ BROWSER_OPERATIONS = frozenset(
         "submission",
     }
 )
+SAFE_BROWSER_REASONS = frozenset(
+    {
+        "browser_operation_interrupted",
+        "conversation_changed",
+        "composer_mismatch",
+        "composer_missing",
+        "send_control_missing",
+        "lock_busy",
+        "unspecified",
+    }
+)
+
+
+def browser_diagnostic(operation=None, reason=None):
+    """Expose only fixed TextGenHub diagnostic labels."""
+    labels = []
+    if isinstance(operation, str) and operation in BROWSER_OPERATIONS:
+        labels.append(operation)
+    if isinstance(reason, str) and reason in SAFE_BROWSER_REASONS:
+        labels.append(reason)
+    return f" ({', '.join(labels)})" if labels else ""
 
 
 def restore_rendered_response(text: str) -> str:
@@ -155,8 +176,7 @@ class TextGenHubProvider:
             "service_unavailable": FailureCode.UNAVAILABLE,
             "submission_outcome_uncertain": FailureCode.UNAVAILABLE,
         }.get(state, FailureCode.UNKNOWN)
-        operation = getattr(exc, "operation", None)
-        stage = f" ({operation})" if operation in BROWSER_OPERATIONS else ""
+        stage = browser_diagnostic(getattr(exc, "operation", None), getattr(exc, "reason", None))
         return ProviderFailure(
             code=code,
             message=f"TextGenHub operation: {state or type(exc).__name__}{stage}",
@@ -376,6 +396,8 @@ class TextGenHubProvider:
                         "code": FailureCode.UNAVAILABLE,
                         "retryable": True,
                         "retry_after_seconds": status.get("retryAfterMs", 0) / 1000,
+                        "message": failure.message
+                        + browser_diagnostic(status.get("operation"), status.get("reason")),
                     }
                 )
                 raise ProviderError(failure)

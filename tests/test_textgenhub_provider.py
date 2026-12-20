@@ -225,3 +225,40 @@ def test_failure_reports_only_known_browser_operation(provider):
     error.operation = "private URL"
     assert "private URL" not in provider._failure(error).message
     assert failure.submission == SubmissionCertainty.UNCERTAIN
+
+
+def test_temporary_status_preserves_safe_diagnostics_and_retry_delay(provider, monkeypatch):
+    async def scenario():
+        conversation = await provider.open(session_key="temporary-outage")
+        monkeypatch.setattr(
+            Transport,
+            "status",
+            lambda self, rid: {
+                "state": "service_unavailable",
+                "operation": "dom_snapshot",
+                "reason": "browser_operation_interrupted",
+                "retryAfterMs": 30000,
+            },
+        )
+        with pytest.raises(ProviderError) as caught:
+            await provider.retrieve(conversation.conversation_id, "r1")
+        failure = caught.value.failure
+        assert failure.retryable
+        assert failure.retry_after_seconds == 30
+        assert "dom_snapshot" in failure.message
+        assert "browser_operation_interrupted" in failure.message
+        monkeypatch.setattr(
+            Transport,
+            "status",
+            lambda self, rid: {
+                "state": "service_unavailable",
+                "operation": "private URL",
+                "reason": "private prompt",
+            },
+        )
+        with pytest.raises(ProviderError) as caught:
+            await provider.retrieve(conversation.conversation_id, "r1")
+        assert "private" not in caught.value.failure.message
+        assert Transport.calls == 0
+
+    asyncio.run(scenario())
