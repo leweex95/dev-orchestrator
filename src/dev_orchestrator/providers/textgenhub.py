@@ -2,8 +2,13 @@
 
 import asyncio
 import hashlib
+import importlib.util
+import re
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -23,6 +28,41 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
+TEXTGENHUB_VERSION = "3.3.1"
+
+
+def check_textgenhub_compatibility():
+    """Fail before opening a conversation when the pinned runtime is unavailable."""
+    if sys.version_info < (3, 13):
+        raise RuntimeError("TextGenHub requires Python 3.13 or newer")
+    try:
+        installed = version("textgenhub")
+    except PackageNotFoundError as exc:
+        raise RuntimeError(
+            "Install the textgenhub extra with uv sync --locked --extra textgenhub"
+        ) from exc
+    if installed != TEXTGENHUB_VERSION:
+        raise RuntimeError(f"TextGenHub {TEXTGENHUB_VERSION} required, found {installed}")
+    try:
+        node = subprocess.run(
+            ["node", "--version"], capture_output=True, text=True, check=True, timeout=10
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("Node.js 22.12 or newer is required") from exc
+    match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", node)
+    if not match or tuple(map(int, match.groups())) < (22, 12, 0):
+        raise RuntimeError("Node.js 22.12 or newer is required")
+    spec = importlib.util.find_spec("textgenhub")
+    root = (
+        Path(next(iter(spec.submodule_search_locations)))
+        if spec and spec.submodule_search_locations
+        else None
+    )
+    if not root or not (root / "node_modules" / "puppeteer" / "package.json").is_file():
+        raise RuntimeError(
+            "Run python scripts/install_textgenhub.py to install locked Node dependencies"
+        )
+
 
 class TextGenHubProvider:
     """Keep local session keys and submission intent durable across process restarts.
@@ -32,6 +72,7 @@ class TextGenHubProvider:
     """
 
     def __init__(self, database: Path, *, session: int):
+        check_textgenhub_compatibility()
         from textgenhub.webui.chatgpt import Conversation as Transport
         from textgenhub.webui.chatgpt import ConversationError
 

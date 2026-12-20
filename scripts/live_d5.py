@@ -24,8 +24,11 @@ from dev_orchestrator.contracts.v1 import (
     AgentReport,
     AgentState,
     ConversationReference,
+    FailureCode,
     NextAction,
     OutcomeActions,
+    ProviderError,
+    ProviderFailure,
     ReferencedPullRequest,
 )
 from dev_orchestrator.engine import Engine
@@ -37,6 +40,8 @@ from dev_orchestrator.storage import SQLiteStore
 
 REPO = "leweex95/dev-orchestrator-d5-live-fixture"
 WORKFLOW = 460447765
+PR_OFFSET = 1
+QUALIFICATION = False
 
 
 def api(path, method="GET", data=None):
@@ -132,7 +137,7 @@ class AcceptanceTransport(TextGenHubProvider):
             )
         event = state.next_event
         number = 2 if state.task_id == "T2" else 1
-        pr_number = number + 1
+        pr_number = number + PR_OFFSET
         if event == "ci_failed":
             action = f"Fix the controlled failing CI for PR #{pr_number}. Output D5_FILE_VALUE=1."
         elif event == "ci_succeeded":
@@ -143,7 +148,7 @@ class AcceptanceTransport(TextGenHubProvider):
             )
         elif event == "post_merge_succeeded":
             dep = state.event_verification.dependency
-            criterion = "C1" if dep.target.pull_request == 2 else "C2"
+            criterion = "C1" if dep.target.pull_request == 1 + PR_OFFSET else "C2"
             action = (
                 f"Record passed evidence for {criterion} from "
                 f"https://github.com/{REPO}/pull/{dep.target.pull_request}, "
@@ -190,7 +195,49 @@ class AcceptanceTransport(TextGenHubProvider):
             + RESPONSE_INSTRUCTIONS
         )
         task = next(t for t in self.store.roadmap(state.product).tasks if t.task_id == "T2")
-        if state.corrections:
+        if state.corrections and QUALIFICATION:
+            number = 2 if state.task_id == "T2" else 1
+            pr_number = number + PR_OFFSET
+            fields = dict(
+                schema_version="1.0",
+                request_id=prompt.request_id,
+                objective_id=prompt.objective_id,
+                milestone_id=prompt.milestone_id,
+                state=AgentState.READY,
+                next_action=NextAction.CONTINUE,
+                summary="Fixture task response",
+                rationale="Verify the development lifecycle",
+            )
+            if state.rollover and state.rollover.stage == RolloverStage.HANDOVER:
+                fields["next_tasks"] = (task,)
+            elif state.next_event in ("initial", "strategic_reassessment"):
+                fields.update(
+                    state=AgentState.WAITING,
+                    next_action=NextAction.WAIT,
+                    pull_requests=(
+                        ReferencedPullRequest(
+                            repository=REPO,
+                            number=pr_number,
+                            url=f"https://github.com/{REPO}/pull/{pr_number}",
+                        ),
+                    ),
+                    outcome_actions=OutcomeActions(
+                        success="Review and merge",
+                        failure="Fix CI",
+                        cancelled="Assess",
+                        timed_out="Assess",
+                    ),
+                )
+            elif state.next_event == "ci_succeeded":
+                fields["next_action"] = NextAction.CONTINUE
+            example = AgentReport(**fields)
+            text = (
+                prompt.text + "\nCorrect only the structured response. Do not execute work. "
+                "Preserve the previous fixture value line and any evidence. "
+                "Use this valid example for field structure and correlation.\n"
+                + format_agent_message("Corrected response", example)
+            )
+        elif state.corrections:
             text = prompt.text
             if state.next_event == "initial" and state.task_id == "T2":
                 example = AgentReport(
@@ -230,6 +277,19 @@ class AcceptanceTransport(TextGenHubProvider):
         return await super().submit(conversation_id, prompt.model_copy(update={"text": text}))
 
     async def retrieve(self, conversation_id, request_id):
+        if QUALIFICATION:
+            marker = self.database.parent / "temporary-outage-injected"
+            if not marker.exists():
+                marker.write_text(request_id, encoding="utf-8")
+                print("qualification temporary outage injected", flush=True)
+                raise ProviderError(
+                    ProviderFailure(
+                        code=FailureCode.UNAVAILABLE,
+                        message="Controlled temporary outage",
+                        retryable=True,
+                        retry_after_seconds=2,
+                    )
+                )
         response = await super().retrieve(conversation_id, request_id)
         if response.status != "completed":
             return response
@@ -263,21 +323,31 @@ class AcceptanceTransport(TextGenHubProvider):
             if matches != [str(expected)]:
                 raise ValueError("Unexpected fixture value")
             actual = apply_fixture(number, expected)
-            if actual != number + 1:
+            if actual != number + PR_OFFSET:
                 raise ValueError("Unexpected PR number")
         return response
 
 
 def main():
+    global REPO, WORKFLOW, PR_OFFSET, QUALIFICATION
     parser = argparse.ArgumentParser()
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--session", type=int, default=4)
     parser.add_argument("--conversation-url")
     parser.add_argument("--steps", type=int)
+    parser.add_argument("--qualification", action="store_true")
+    parser.add_argument("--repository")
+    parser.add_argument("--workflow-id", type=int)
     parser.add_argument("--resume-remediation", action="store_true")
     parser.add_argument("--recover-correction", action="store_true")
     parser.add_argument("--resume-submission", action="store_true")
     args = parser.parse_args()
+    if args.qualification:
+        if not args.repository or not args.workflow_id:
+            parser.error("Qualification requires --repository and --workflow-id")
+        if any((args.resume_remediation, args.recover_correction, args.resume_submission)):
+            parser.error("Manual recovery is forbidden during qualification")
+        REPO, WORKFLOW, PR_OFFSET, QUALIFICATION = args.repository, args.workflow_id, 0, True
     args.directory.mkdir(parents=True, exist_ok=True)
     store = SQLiteStore(args.directory / "execution.sqlite")
     services = AgentServices()
@@ -295,7 +365,9 @@ def main():
     )
     if args.conversation_url:
         previous = api("pulls?state=all")
-        if (
+        if QUALIFICATION and previous:
+            raise ValueError("Qualification requires a fresh disposable repository")
+        if not QUALIFICATION and (
             len(previous) != 1
             or not previous[0]["merged_at"]
             or (previous[0]["head"]["ref"] != "d5-independent-monitor-probe")

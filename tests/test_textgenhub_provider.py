@@ -1,6 +1,7 @@
 import asyncio
 import sys
 import types
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,7 +13,35 @@ from dev_orchestrator.contracts.v1 import (
     ResponseStatus,
     SubmissionCertainty,
 )
+from dev_orchestrator.providers import textgenhub as adapter
 from dev_orchestrator.providers.textgenhub import TextGenHubProvider
+
+
+def test_compatibility_rejects_wrong_release_and_node(monkeypatch, tmp_path):
+    monkeypatch.setattr(adapter, "sys", SimpleNamespace(version_info=(3, 13)))
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.0")
+    with pytest.raises(RuntimeError, match="3.3.1 required"):
+        adapter.check_textgenhub_compatibility()
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.1")
+    monkeypatch.setattr(
+        adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v20.0.0")
+    )
+    with pytest.raises(RuntimeError, match="Node.js 22.12"):
+        adapter.check_textgenhub_compatibility()
+    monkeypatch.setattr(
+        adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v22.15.1")
+    )
+    monkeypatch.setattr(
+        adapter.importlib.util,
+        "find_spec",
+        lambda _: SimpleNamespace(submodule_search_locations=[str(tmp_path)]),
+    )
+    with pytest.raises(RuntimeError, match="install_textgenhub"):
+        adapter.check_textgenhub_compatibility()
+    package = tmp_path / "node_modules" / "puppeteer" / "package.json"
+    package.parent.mkdir(parents=True)
+    package.write_text("{}", encoding="utf-8")
+    adapter.check_textgenhub_compatibility()
 
 
 class TransportError(RuntimeError):
@@ -53,6 +82,9 @@ class Transport:
 
 @pytest.fixture
 def provider(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "dev_orchestrator.providers.textgenhub.check_textgenhub_compatibility", lambda: None
+    )
     module = types.ModuleType("textgenhub.webui.chatgpt")
     module.Conversation = Transport
     module.ConversationError = TransportError

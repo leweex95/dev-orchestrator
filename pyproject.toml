@@ -15,6 +15,9 @@ dev-orchestrator = "dev_orchestrator.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+textgenhub = [
+    "textgenhub @ git+https://github.com/leweex95/textgenhub.git@4841e86bde0b18065ec99622b9d2919e34672770 ; python_version >= '3.13'",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dev_orchestrator"]
