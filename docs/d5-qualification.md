@@ -144,3 +144,12 @@ The pre-submit baseline check correctly refused the changed transcript.
 bounded wait for a complete, stable transcript before recording the baseline.
 The immediate pre-submit check and durable uncertainty journal remain in force.
 The interrupted journal is retained for audit and is not replayed.
+
+The clean run at 7f5e97883cb1e2e728c9f4909cf91a4b6cf12b35 submitted
+successfully and recovered after a process restart and injected outage.
+Retrieval paused because the newly navigated page initially contained
+unhydrated historical text. Read-only inspection later matched the exact
+saved baseline. [PR #127](https://github.com/leweex95/textgenhub/pull/127)
+released [TextGenHub v3.3.7](https://github.com/leweex95/textgenhub/releases/tag/v3.3.7),
+which retries read-only snapshots for the saved baseline within a bounded
+deadline. Changed history still fails verification.
