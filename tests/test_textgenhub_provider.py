@@ -17,12 +17,26 @@ from dev_orchestrator.providers import textgenhub as adapter
 from dev_orchestrator.providers.textgenhub import TextGenHubProvider
 
 
+def test_restores_only_complete_rendered_protocol_payload():
+    rendered = 'Work done\norchestrator-response-v1\n{"schema_version":"1.0","state":"failed"}'
+    restored = adapter.restore_rendered_response(rendered)
+    assert "```orchestrator-response-v1\n" in restored
+    assert restored.endswith("\n```")
+    for invalid in (
+        rendered + "\nextra",
+        rendered.replace('"1.0"', '"2.0"'),
+        rendered + "\norchestrator-response-v1",
+        restored,
+    ):
+        assert adapter.restore_rendered_response(invalid) == invalid
+
+
 def test_compatibility_rejects_wrong_release_and_node(monkeypatch, tmp_path):
     monkeypatch.setattr(adapter, "sys", SimpleNamespace(version_info=(3, 13)))
     monkeypatch.setattr(adapter, "version", lambda _: "3.3.0")
-    with pytest.raises(RuntimeError, match="3.3.2 required"):
+    with pytest.raises(RuntimeError, match="3.3.3 required"):
         adapter.check_textgenhub_compatibility()
-    monkeypatch.setattr(adapter, "version", lambda _: "3.3.2")
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.3")
     monkeypatch.setattr(
         adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v20.0.0")
     )

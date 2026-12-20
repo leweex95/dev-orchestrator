@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import importlib.util
+import json
 import re
 import sqlite3
 import subprocess
@@ -28,7 +29,24 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
-TEXTGENHUB_VERSION = "3.3.2"
+TEXTGENHUB_VERSION = "3.3.3"
+
+
+def restore_rendered_response(text: str) -> str:
+    """Restore a single rendered protocol code block without altering its JSON."""
+    lines = text.splitlines()
+    markers = [i for i, line in enumerate(lines) if line == "orchestrator-response-v1"]
+    if len(markers) != 1 or "```" in text:
+        return text
+    index = markers[0]
+    body = "\n".join(lines[index + 1 :]).strip()
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return text
+    if not isinstance(payload, dict) or payload.get("schema_version") != "1.0":
+        return text
+    return "\n".join([*lines[:index], "```orchestrator-response-v1", body, "```"])
 
 
 def check_textgenhub_compatibility():
@@ -274,7 +292,7 @@ class TextGenHubProvider:
                     conversation_id=conversation_id,
                     request_id=request_id,
                     status=ResponseStatus.COMPLETED,
-                    text=client.retrieve(request_id),
+                    text=restore_rendered_response(client.retrieve(request_id)),
                 )
             if state in ("submitted", "generating"):
                 return AgentResponse(
