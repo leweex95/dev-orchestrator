@@ -29,7 +29,18 @@ from ..contracts.v1 import (
     SubmissionReceipt,
 )
 
-TEXTGENHUB_VERSION = "3.3.4"
+TEXTGENHUB_VERSION = "3.3.5"
+BROWSER_OPERATIONS = frozenset(
+    {
+        "browser_lock",
+        "browser_connection",
+        "profile_verification",
+        "conversation_navigation",
+        "dom_snapshot",
+        "composer_preparation",
+        "submission",
+    }
+)
 
 
 def restore_rendered_response(text: str) -> str:
@@ -144,9 +155,11 @@ class TextGenHubProvider:
             "service_unavailable": FailureCode.UNAVAILABLE,
             "submission_outcome_uncertain": FailureCode.UNAVAILABLE,
         }.get(state, FailureCode.UNKNOWN)
+        operation = getattr(exc, "operation", None)
+        stage = f" ({operation})" if operation in BROWSER_OPERATIONS else ""
         return ProviderFailure(
             code=code,
-            message=f"TextGenHub operation: {state or type(exc).__name__}",
+            message=f"TextGenHub operation: {state or type(exc).__name__}{stage}",
             retryable=code == FailureCode.UNAVAILABLE,
             submission=(
                 SubmissionCertainty.UNCERTAIN if uncertain else SubmissionCertainty.NOT_SUBMITTED

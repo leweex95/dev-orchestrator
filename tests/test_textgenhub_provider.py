@@ -34,9 +34,9 @@ def test_restores_only_complete_rendered_protocol_payload():
 def test_compatibility_rejects_wrong_release_and_node(monkeypatch, tmp_path):
     monkeypatch.setattr(adapter, "sys", SimpleNamespace(version_info=(3, 13)))
     monkeypatch.setattr(adapter, "version", lambda _: "3.3.0")
-    with pytest.raises(RuntimeError, match="3.3.4 required"):
+    with pytest.raises(RuntimeError, match="3.3.5 required"):
         adapter.check_textgenhub_compatibility()
-    monkeypatch.setattr(adapter, "version", lambda _: "3.3.4")
+    monkeypatch.setattr(adapter, "version", lambda _: "3.3.5")
     monkeypatch.setattr(
         adapter.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v20.0.0")
     )
@@ -214,3 +214,14 @@ def test_unverified_turn_is_never_replayed(provider, monkeypatch):
         assert Transport.calls == 1
 
     asyncio.run(scenario())
+
+
+def test_failure_reports_only_known_browser_operation(provider):
+    error = TransportError("service_unavailable", "private prompt")
+    error.operation = "composer_preparation"
+    failure = provider._failure(error, uncertain=True)
+    assert "composer_preparation" in failure.message
+    assert "private prompt" not in failure.message
+    error.operation = "private URL"
+    assert "private URL" not in provider._failure(error).message
+    assert failure.submission == SubmissionCertainty.UNCERTAIN

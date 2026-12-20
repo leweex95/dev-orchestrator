@@ -110,3 +110,23 @@ when the synchronous submission returned and the addressed TextGenHub journal
 confirms the request is absent. A crash without the return marker remains
 uncertain. The [fifth baseline](https://github.com/leweex95/dev-orchestrator-d5-qualification-20261224/actions/runs/50627848245)
 passed. The failed run created no PRs and was not replayed.
+
+### Transport investigation and v3.3.5
+
+The authenticated Windows reproduction isolated two current ChatGPT UI changes.
+The role-based textbox was accepted during preparation but omitted during
+verification. The Send control exposed its accessible label without the
+previous test ID. TextGenHub also needed browser input to update the editor.
+The generic interruption could additionally hide a busy browser lock.
+
+[TextGenHub PR #125](https://github.com/leweex95/textgenhub/pull/125) released
+[v3.3.5](https://github.com/leweex95/textgenhub/releases/tag/v3.3.5).
+The release shares composer selectors, uses browser input and journals
+uncertainty immediately before the single click. Errors expose allowlisted
+operation labels without prompt, response, URL or exception text. The adapter
+surfaces the operation label and keeps uncertain submissions protected.
+
+A previously interrupted request remained unresolved. Its dead lock was
+archived using its registered owner, with replay prohibited. Its journal
+remains on the Windows host. A separate fresh diagnostic conversation
+submitted and completed successfully. Full qualification remains pending.
