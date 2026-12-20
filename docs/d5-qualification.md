@@ -167,3 +167,16 @@ was retained without replay.
 It records ordered historical identities using the completed request journal.
 Unrecognized turns retain strict raw hashes and changed content remains
 unverified. Full qualification is still required.
+
+The clean run at 053348b190f38897f4842d26c78b07c20b70c2b2
+reached successful CI on the remediated
+[fixture PR](https://github.com/leweex95/dev-orchestrator-d5-qualification-2026122605/pull/1).
+Submission verification paused after the browser virtualized older,
+untracked conversation turns. The saved request remained uncertain and
+was not replayed. Read-only inspection verified the current user prompts
+and completed assistant responses against the journal.
+
+[PR #129](https://github.com/leweex95/textgenhub/pull/129) released
+[TextGenHub v3.3.9](https://github.com/leweex95/textgenhub/releases/tag/v3.3.9).
+Verification anchors the ordered suffix to the unique latest completed
+journal pair. Missing, duplicate or changed anchors fail closed.
